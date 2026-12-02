@@ -1,0 +1,439 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pengnini</string>
+
+    <!-- Library -->
+    <string name="nav_library">Library</string>
+    <string name="library_empty_title">Your library is empty</string>
+    <string name="library_empty_subtitle">Add a folder containing videos to get started</string>
+    <string name="library_add_folder">Add folder</string>
+    <string name="library_view_grid">Gallery view</string>
+    <string name="library_view_list">List view</string>
+    <string name="library_search">Search</string>
+    <string name="library_search_hint">Search titles…</string>
+    <string name="library_sort">Sort</string>
+    <string name="library_filter">Filter</string>
+    <string name="library_rescan">Rescan</string>
+    <string name="library_no_videos_in_folder">No videos in registered folders</string>
+    <string name="library_pull_to_refresh">Pull down to refresh</string>
+
+    <!-- Folder dialog -->
+    <string name="folder_dialog_title">Library folders</string>
+    <string name="folder_dialog_empty">No folders registered</string>
+    <string name="folder_dialog_add">Add folder</string>
+    <string name="folder_dialog_remove">Remove</string>
+    <string name="folder_dialog_close">Close</string>
+
+    <!-- Sort -->
+    <string name="sort_added_desc">Date added (newest)</string>
+    <string name="sort_added_asc">Date added (oldest)</string>
+    <string name="sort_title_asc">Title (A → Z)</string>
+    <string name="sort_title_desc">Title (Z → A)</string>
+    <string name="sort_duration_desc">Duration (longest)</string>
+    <string name="sort_duration_asc">Duration (shortest)</string>
+    <string name="sort_rating_desc">Rating (highest)</string>
+    <string name="sort_resolution_desc">Resolution (highest)</string>
+    <string name="sort_size_desc">File size (largest)</string>
+    <string name="sort_has_script">Scripted first</string>
+
+    <!-- Snackbar -->
+    <string name="snackbar_folder_added">Folder added · scanning…</string>
+    <string name="snackbar_scan_done">Scan complete</string>
+    <string name="snackbar_scan_found">Found %1$d item(s)</string>
+    <string name="snackbar_scan_empty">No videos, comics or audio found in this folder</string>
+    <string name="snackbar_scan_failed">Scan failed. Please try again</string>
+    <string name="scan_progress">Scanning · %1$d files…</string>
+
+    <!-- Filter -->
+    <string name="filter_title">Filter</string>
+    <string name="filter_only_with_script">With script only</string>
+    <string name="filter_only_favorite">Favorites only</string>
+    <string name="filter_min_rating">Min rating: %1$d★</string>
+    <string name="filter_folders">Folders</string>
+    <string name="filter_tags">Tags</string>
+    <string name="filter_reset">Reset</string>
+
+    <!-- Action -->
+    <string name="action_rating">Rating</string>
+    <string name="action_favorite">Add to favorites</string>
+    <string name="action_unfavorite">Remove favorite</string>
+    <string name="action_edit_tags">Edit tags</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_clear">Remove</string>
+    <string name="action_apply">Apply</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_link_script">Link script</string>
+    <string name="action_unlink_script">Unlink script</string>
+    <string name="action_delete">Delete</string>
+    <string name="rename_dialog_title">Rename</string>
+    <string name="rename_dialog_label">Display name</string>
+    <string name="rename_dialog_hint">Only the name shown in the app changes; the actual file is left as-is. Leave empty to restore the original filename.</string>
+    <string name="delete_dialog_title">Delete</string>
+    <string name="delete_dialog_msg">This permanently deletes the video and its linked script file from storage. This cannot be undone.</string>
+    <string name="snackbar_script_linked">Script linked</string>
+    <string name="snackbar_script_unlinked">Script unlinked</string>
+    <string name="snackbar_deleted">Deleted</string>
+    <string name="snackbar_delete_failed">Delete failed · write permission required (re-add the folder)</string>
+
+    <!-- Tag dialog -->
+    <string name="tag_dialog_hint">Enter tags separated by comma, or tap an existing tag below</string>
+    <string name="tag_dialog_label">Tags</string>
+    <string name="tag_dialog_existing">Existing tags</string>
+
+    <!-- Settings - top -->
+    <string name="nav_settings">Settings</string>
+    <string name="settings_back">Back</string>
+
+    <!-- Settings categories -->
+    <string name="settings_category_handy">Handy Connect</string>
+    <string name="settings_category_script">Script</string>
+    <string name="settings_category_playback">Playback</string>
+    <string name="settings_category_gesture">Gestures</string>
+    <string name="settings_category_subtitle">Subtitles</string>
+    <string name="settings_category_video">Video</string>
+    <string name="settings_category_appearance">Appearance &amp; language</string>
+    <string name="settings_category_data">Data</string>
+    <string name="settings_category_about">About</string>
+
+    <!-- Handy Connect -->
+    <string name="settings_handy_key">Connection Key</string>
+    <string name="settings_handy_key_unset">Not set</string>
+    <string name="settings_handy_key_hint">Key from handyfeeling.com onboarding</string>
+    <string name="settings_register">Register</string>
+    <string name="settings_edit">Edit</string>
+    <string name="settings_handy_check">Connection test</string>
+    <string name="settings_handy_test">Test</string>
+    <string name="settings_handy_checking">Checking…</string>
+    <string name="settings_handy_check_hint">Tap test to check device status</string>
+    <string name="settings_sync_offset">Default offset</string>
+    <string name="settings_sync_offset_value">0 ms</string>
+    <string name="settings_sync_stroke">Default stroke range</string>
+    <string name="settings_sync_stroke_value">0 – 100</string>
+    <string name="settings_sync_samples">Server-time samples</string>
+    <string name="settings_sync_samples_value">10</string>
+
+    <!-- Script -->
+    <string name="settings_script_auto_match">Auto-match</string>
+    <string name="settings_script_auto_match_desc">Load sidecar .funscript with the same basename</string>
+    <string name="settings_script_multi_ext">Multiple extensions</string>
+    <string name="settings_script_multi_ext_desc">Recognize .json files as scripts in addition to .funscript</string>
+    <string name="settings_script_alternate">Prefer alternate variants</string>
+    <string name="settings_script_alternate_desc">Use .alt·.cs.funscript when present for the same video</string>
+    <string name="settings_script_invert">Invert by default</string>
+    <string name="settings_script_invert_desc">Flip stroke direction (pos = 100 − pos)</string>
+    <string name="settings_script_range">Default intensity</string>
+
+    <!-- Playback -->
+    <string name="settings_playback_speed">Default speed</string>
+    <string name="settings_playback_aspect">Default aspect ratio</string>
+    <string name="settings_playback_aspect_fit">Fit</string>
+    <string name="settings_playback_background">Background playback</string>
+    <string name="settings_playback_background_desc">Keep playing when the app is backgrounded</string>
+    <string name="settings_playback_keep_screen_on">Keep screen on</string>
+    <string name="settings_playback_keep_screen_on_desc">Prevent screen timeout while playing</string>
+    <string name="settings_playback_loop">Always loop video</string>
+    <string name="settings_playback_loop_desc">Restart when finished</string>
+
+    <!-- Gesture -->
+    <string name="settings_gesture_seek_swipe">Horizontal swipe seek</string>
+    <string name="settings_gesture_seek_swipe_value">10s</string>
+    <string name="settings_gesture_seek_doubletap">Double-tap seek</string>
+    <string name="settings_gesture_seek_doubletap_value">10s</string>
+    <string name="settings_gesture_brightness">Left vertical swipe = brightness</string>
+    <string name="settings_gesture_volume">Right vertical swipe = volume</string>
+    <string name="settings_gesture_zoom">Zoom</string>
+
+    <!-- Subtitle -->
+    <string name="settings_subtitle_auto">Auto-match subtitles</string>
+    <string name="settings_subtitle_auto_desc">Load sidecar .srt / .ass automatically</string>
+    <string name="settings_subtitle_size">Subtitle size</string>
+    <string name="settings_subtitle_size_value">100%</string>
+    <string name="settings_subtitle_delay">Subtitle delay</string>
+    <string name="settings_subtitle_delay_value">0 ms</string>
+
+    <!-- Video -->
+    <string name="settings_video_hw_accel">Hardware video decoding</string>
+    <string name="settings_video_hw_accel_desc">Off: prefer software decoders · applies from the next playback</string>
+
+    <!-- Appearance -->
+    <string name="settings_language">Language</string>
+    <string name="settings_language_value">English (follow system)</string>
+
+    <!-- Data -->
+    <string name="settings_data_clear_library">Reset library</string>
+    <string name="settings_data_clear_cache">Clear thumbnail cache</string>
+    <string name="settings_data_rescan">Rescan all folders</string>
+
+    <!-- About -->
+    <string name="settings_version_value">Version 0.2.0 · MVP-2</string>
+
+    <!-- Network (SMB) folder -->
+    <string name="tab_local">Local</string>
+    <string name="tab_network">Network</string>
+    <string name="folder_dialog_add_network">Add network folder</string>
+    <string name="smb_dialog_title">Add network folder</string>
+    <string name="smb_host">Host (e.g. 192.168.0.10)</string>
+    <string name="smb_share">Share name</string>
+    <string name="smb_path">Subfolder (optional)</string>
+    <string name="smb_username">Username (optional)</string>
+    <string name="smb_password">Password (optional)</string>
+    <string name="smb_add">Add</string>
+    <string name="smb_added">Added %1$d network video(s)</string>
+    <string name="smb_empty">No videos found. Check the host, share name, and credentials.</string>
+    <string name="network_empty_title">No network videos</string>
+    <string name="network_empty_subtitle">Add a network folder or check the connection</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_folders">Folders</string>
+
+    <!-- Sort / filter sheet -->
+    <string name="sort_tab">Sort</string>
+    <string name="filter_tab">Filter</string>
+    <string name="filter_tab_count">Filter %1$d</string>
+    <string name="sort_field_label">Sort by</string>
+    <string name="sort_direction_label">Direction</string>
+    <string name="sort_direction_desc">Descending</string>
+    <string name="sort_direction_asc">Ascending</string>
+    <string name="sort_field_added">Added</string>
+    <string name="sort_field_title">Title</string>
+    <string name="sort_field_duration">Duration</string>
+    <string name="sort_field_rating">Rating</string>
+    <string name="sort_field_resolution">Resolution</string>
+    <string name="sort_field_size">Size</string>
+    <string name="library_filter_sort">Filter and sort</string>
+
+    <!-- Quick filters -->
+    <string name="quick_all">All</string>
+    <string name="quick_sync">Sync</string>
+    <string name="quick_favorite">Favorites</string>
+    <string name="quick_rating4">★ 4+</string>
+
+    <!-- Home empty states -->
+    <string name="library_empty_go_folders">Add a folder with videos from the Folders tab</string>
+    <string name="library_no_result">No videos match</string>
+    <string name="library_no_result_sub">Try a different search or filter</string>
+
+    <!-- Folders tab -->
+    <string name="folder_rescan_all">Rescan all</string>
+    <string name="folder_menu_rescan">Rescan this folder</string>
+    <string name="folder_menu_remove">Remove folder</string>
+    <string name="folder_menu_voice_on">Use as voice folder</string>
+    <string name="folder_menu_voice_off">Stop using as voice folder</string>
+    <string name="folder_voice_group">Voice folders</string>
+    <string name="folder_voice_count">%1$d tracks</string>
+    <string name="folder_remove_title">Remove this folder?</string>
+    <string name="folder_remove_msg">\"%1$s\" and all of its subfolders will disappear from the list. Files are not deleted, and ratings and tags are kept.</string>
+    <string name="folder_video_count">%1$d videos</string>
+    <string name="folder_empty_title">No folders yet</string>
+    <string name="folder_empty_subtitle">Add a folder with videos — subfolders are split automatically</string>
+    <string name="folder_empty_scanned">No videos found</string>
+    <string name="folder_empty_scanned_sub">Try rescanning or adding another folder</string>
+
+    <!-- Relative time -->
+    <string name="time_never">never scanned</string>
+    <string name="time_just_now">just now</string>
+    <string name="time_minutes_ago">%1$dm ago</string>
+    <string name="time_hours_ago">%1$dh ago</string>
+    <string name="time_days_ago">%1$dd ago</string>
+
+    <!-- Common actions -->
+    <string name="action_more">More</string>
+    <string name="action_back">Back</string>
+    <string name="action_play">Play</string>
+
+    <string name="folder_videos_empty">No videos in this folder</string>
+    <string name="folder_videos_empty_sub">If files were moved or deleted, try rescanning the folder</string>
+    <string name="player_load_failed">Could not load this video</string>
+    <string name="player_error">Playback failed</string>
+    <string name="library_video_count">%1$d videos</string>
+
+    <!-- 2.0 -->
+    <string name="nav_video">Video</string>
+    <string name="nav_comic">Comics</string>
+    <string name="nav_voice">Voice</string>
+    <string name="action_open">Open</string>
+    <string name="action_retry">Retry</string>
+    <string name="player_sleep">Sleep timer</string>
+    <string name="player_sleep_minutes">Stop in %1$d min</string>
+    <string name="player_sleep_track_end">Stop after this track</string>
+    <string name="player_sleep_off">Turn off timer</string>
+    <string name="mini_restore">Show player</string>
+    <string name="mini_dock">Hide</string>
+    <string name="mini_close">Stop</string>
+    <string name="mini_sync_preparing">Preparing sync</string>
+    <string name="mini_sync_error">Handy error</string>
+    <string name="handy_chip_checking">Connecting</string>
+    <string name="handy_chip_offline">Handy offline</string>
+    <string name="comic_local">My comics</string>
+    <string name="comic_online">Online</string>
+    <string name="comic_saved">Saved</string>
+    <string name="comic_search_hint">Search title or tag…</string>
+    <string name="online_search_hint">Keywords or tags (e.g. female:glasses)</string>
+    <string name="comic_empty_title">No comics yet</string>
+    <string name="comic_empty_sub">Add a folder with image folders or zip/cbz files in the Folders tab</string>
+    <string name="comic_pages">%1$d pages</string>
+    <string name="online_lang_mine">My language</string>
+    <string name="online_lang_all">All languages</string>
+    <string name="online_latest">Latest</string>
+    <string name="online_popular">Popular (week)</string>
+    <string name="online_error">Could not load. Check your network</string>
+    <string name="online_save">Save</string>
+    <string name="online_unsave">Unsave</string>
+    <string name="saved_empty_title">Nothing saved</string>
+    <string name="saved_empty_sub">Long-press an online title to save it</string>
+    <string name="reader_load_failed">Could not open this comic</string>
+    <string name="reader_mode">Reading mode</string>
+    <string name="reader_mode_ltr">Pages (left → right)</string>
+    <string name="reader_mode_rtl">Pages (right → left)</string>
+    <string name="reader_mode_vertical">Vertical scroll</string>
+    <string name="voice_search_hint">Search title, tag or RJ code…</string>
+    <string name="voice_empty_title">No voice works yet</string>
+    <string name="voice_empty_sub">Add a folder with audio (mp3, m4a, flac, wav…) in the Folders tab</string>
+    <string name="voice_tracks">%1$d tracks</string>
+    <string name="voice_scripts">%1$d scripts</string>
+    <string name="folder_media_counts">Video %1$d · Comics %2$d · Voice %3$d</string>
+    <string name="folder_videos_local">Video folders · Local</string>
+    <string name="folder_videos_network">Video folders · Network</string>
+    <string name="filter_favorite">Favorite filter</string>
+    <string name="hidden_title">Hidden filters</string>
+    <string name="hidden_hint">Tag or word</string>
+    <string name="hidden_add">Add</string>
+    <string name="hidden_remove">Remove</string>
+    <string name="hidden_empty">Nothing hidden. Add tags or words you don\'t want in the online list.</string>
+    <string name="hidden_tip">Tap to search, long-press to hide or unhide</string>
+    <string name="online_all_hidden">Everything found matches a hidden filter</string>
+    <string name="online_continue">Keep looking</string>
+
+    <!-- 설정·잠금·재생 화면 -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_category_comic">Comics &amp; audio</string>
+    <string name="settings_category_security">Security</string>
+    <string name="settings_category_system">System</string>
+    <string name="settings_category_lab">Lab</string>
+    <string name="settings_group_device">Device</string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_auto_connect">Connect on app start</string>
+    <string name="settings_auto_connect_desc">Connects and syncs time ahead of playback so the first play starts faster</string>
+    <string name="settings_handy_connected">Connected</string>
+    <string name="settings_handy_offline">Device offline</string>
+    <string name="settings_error">Error: %1$s</string>
+    <string name="settings_unknown">Unknown</string>
+    <string name="settings_stroke_range">Stroke range</string>
+    <string name="settings_default_script">Default script</string>
+    <string name="settings_default_script_desc">Play a simple back-and-forth pattern for videos without a script</string>
+    <string name="settings_default_script_speed">Speed: %1$d per minute</string>
+    <string name="settings_playback_aspect_fill">Fill</string>
+    <string name="settings_playback_aspect_stretch">Stretch</string>
+    <string name="settings_mini_on_back">Mini player on back</string>
+    <string name="settings_mini_on_back_desc">Keep playing in a small window while you browse other screens</string>
+    <string name="settings_from_start">Always start from the beginning</string>
+    <string name="settings_from_start_desc">Do not resume; start over each time a video is opened</string>
+    <string name="settings_reader_ltr">Pages (left → right)</string>
+    <string name="settings_reader_rtl">Pages (right → left, manga)</string>
+    <string name="settings_reader_vertical">Vertical scroll (webtoon)</string>
+    <string name="settings_language_all">All</string>
+    <string name="settings_reader_mode">Reading mode</string>
+    <string name="settings_volume_keys">Turn pages with volume keys</string>
+    <string name="settings_volume_keys_desc">Volume down = next, up = previous</string>
+    <string name="settings_online">Online comics</string>
+    <string name="settings_online_desc">Show online search and saved items in the Comics tab (off: local only, no network)</string>
+    <string name="settings_online_language">Default online language</string>
+    <string name="settings_online_site">Online site address</string>
+    <string name="settings_online_site_default">Default</string>
+    <string name="settings_online_site_hint">Enter the new address if the site has moved. Leave empty to use the default.</string>
+    <string name="settings_hidden_filters">Hidden filters</string>
+    <string name="settings_none">None</string>
+    <string name="settings_count">%1$d</string>
+    <string name="settings_audio_background">Background audio</string>
+    <string name="settings_audio_background_desc">Keep playing audio with the screen off (videos follow the Playback setting)</string>
+    <string name="settings_seconds">%1$ds</string>
+    <string name="settings_gesture_seek_doubletap_time">Double-tap seek time</string>
+    <string name="settings_gesture_zoom_desc">Pinch to zoom the video</string>
+    <string name="settings_subtitle_small">Small</string>
+    <string name="settings_subtitle_medium">Medium</string>
+    <string name="settings_subtitle_large">Large</string>
+    <string name="settings_lock">App lock</string>
+    <string name="settings_lock_desc">Ask for a pattern when the app starts</string>
+    <string name="settings_lock_pattern">Lock pattern</string>
+    <string name="settings_lock_registered">Set</string>
+    <string name="settings_lock_reset">Reset</string>
+    <string name="settings_lock_change">Change pattern</string>
+    <string name="settings_change">Change</string>
+    <string name="settings_lock_delete">Delete pattern</string>
+    <string name="settings_delete">Delete</string>
+    <string name="settings_lock_confirm">Confirm current pattern</string>
+    <string name="settings_lock_confirm_delete">Confirm pattern to delete</string>
+    <string name="settings_lock_new">New pattern</string>
+    <string name="settings_lock_again">Draw it again to confirm</string>
+    <string name="settings_lock_min">Connect at least 4 dots</string>
+    <string name="settings_lock_mismatch_retry">Patterns do not match. Start over.</string>
+    <string name="settings_lock_draw_current">Draw your current pattern</string>
+    <string name="settings_language_system">Follow system</string>
+    <string name="settings_language_ko">한국어</string>
+    <string name="settings_lab_notice">Experimental features may fail on some devices. If something goes wrong, turn the feature off and restart the app.</string>
+    <string name="settings_lab_sharpen">Sharpen</string>
+    <string name="settings_lab_sharpen_desc">Sharper picture when scaled to the screen</string>
+    <string name="settings_lab_shader">Shader</string>
+    <string name="settings_lab_strength">Strength</string>
+    <string name="settings_lab_heatmap">Script intensity heatmap</string>
+    <string name="settings_lab_heatmap_desc">Show intense sections under the seek bar</string>
+    <string name="settings_lab_voice_sync">Voice sync</string>
+    <string name="settings_lab_voice_sync_off">OFF</string>
+    <string name="settings_lab_voice_sync_audio">Follow the audio</string>
+    <string name="settings_lab_voice_sync_default">Default script</string>
+    <string name="settings_lab_voice_sync_off_desc">Does nothing for voice tracks without a script</string>
+    <string name="settings_lab_voice_sync_audio_desc">Moves automatically with the loudness of the audio. A new track starts after it has been analyzed</string>
+    <string name="settings_lab_voice_sync_default_desc">Uses the default script for videos without a script</string>
+    <string name="settings_lab_voice_sync_speed">Base speed</string>
+    <string name="settings_lab_voice_sync_slow">Slow</string>
+    <string name="settings_lab_voice_sync_fast">Fast</string>
+    <string name="settings_restart">Restart app</string>
+    <string name="settings_restart_desc">Apply changed settings now</string>
+    <string name="settings_shader_cas">CAS · contrast adaptive</string>
+    <string name="settings_shader_rcas">RCAS · noise suppressing</string>
+    <string name="settings_shader_luma">LumaSharpen · no color bleed</string>
+    <string name="settings_shader_unsharp">Unsharp mask · strongest</string>
+    <string name="settings_level_low">Low</string>
+    <string name="settings_level_medium">Medium</string>
+    <string name="settings_level_high">High</string>
+    <string name="settings_data_clear_library_desc">Clears folders, items, ratings and tags · files are kept</string>
+    <string name="settings_reset">Reset</string>
+    <string name="settings_version">App version</string>
+    <string name="settings_reset_confirm">Reset the library?</string>
+    <string name="settings_reset_confirm_desc">Folders, items, ratings, favorites and tags will all be removed.</string>
+    <string name="settings_reset_done">Library reset</string>
+    <string name="settings_reset_failed">Reset failed. Please try again</string>
+    <string name="settings_ok">OK</string>
+    <string name="settings_cancel">Cancel</string>
+    <string name="settings_close">Close</string>
+    <string name="settings_save">Save</string>
+    <string name="lock_mismatch">Pattern does not match</string>
+    <string name="lock_draw">Draw your pattern</string>
+    <string name="lock_forgot">Forgot the pattern? Reset library and unlock</string>
+    <string name="lock_reset_title">Reset pattern</string>
+    <string name="lock_reset_desc">Deletes the whole library (folders, ratings, tags) and unlocks the app. Your files are not deleted.</string>
+    <string name="lock_reset_confirm">Reset and unlock</string>
+    <string name="player_brightness">Brightness %1$d%%</string>
+    <string name="player_volume_percent">Volume %1$d%%</string>
+    <string name="player_bg_channel_desc">Background playback status</string>
+    <string name="player_bg_playing">Playing in background</string>
+    <string name="player_quickslot">Script quick settings</string>
+    <string name="player_rotate">Toggle rotation</string>
+    <string name="player_script_offset">Script offset</string>
+    <string name="player_position">Playback position</string>
+    <string name="player_prev">Previous</string>
+    <string name="player_next">Next</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_unmute">Unmute</string>
+    <string name="player_mute">Mute</string>
+    <string name="player_subtitle_off">Turn subtitles off</string>
+    <string name="player_subtitle_on">Turn subtitles on</string>
+    <string name="player_loop_off">Turn loop off</string>
+    <string name="player_loop_on">Turn loop on</string>
+    <string name="player_volume">Volume</string>
+    <string name="player_sync_preparing">Preparing sync</string>
+    <string name="player_analyzing">Analyzing %1$d%%</string>
+    <string name="player_sync_error">Handy error · retry</string>
+</resources>

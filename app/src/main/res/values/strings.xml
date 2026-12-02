@@ -1,0 +1,440 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">펭니니</string>
+
+    <!-- Library -->
+    <string name="nav_library">라이브러리</string>
+    <string name="library_empty_title">아직 라이브러리가 비어있어요</string>
+    <string name="library_empty_subtitle">동영상이 들어있는 폴더를 추가해보세요</string>
+    <string name="library_add_folder">폴더 추가하기</string>
+    <string name="library_view_grid">갤러리 보기</string>
+    <string name="library_view_list">리스트 보기</string>
+    <string name="library_search">검색</string>
+    <string name="library_search_hint">제목 검색…</string>
+    <string name="library_sort">정렬</string>
+    <string name="library_filter">필터</string>
+    <string name="library_rescan">다시 스캔</string>
+    <string name="library_no_videos_in_folder">등록된 폴더에 영상이 없습니다</string>
+    <string name="library_pull_to_refresh">아래로 당겨서 새로고침</string>
+
+    <!-- Folder dialog -->
+    <string name="folder_dialog_title">라이브러리 폴더</string>
+    <string name="folder_dialog_empty">등록된 폴더 없음</string>
+    <string name="folder_dialog_add">폴더 추가</string>
+    <string name="folder_dialog_remove">제거</string>
+    <string name="folder_dialog_close">닫기</string>
+
+    <!-- Sort -->
+    <string name="sort_added_desc">추가일 (최신순)</string>
+    <string name="sort_added_asc">추가일 (오래된순)</string>
+    <string name="sort_title_asc">제목 (가나다순)</string>
+    <string name="sort_title_desc">제목 (역순)</string>
+    <string name="sort_duration_desc">길이 (긴 순)</string>
+    <string name="sort_duration_asc">길이 (짧은 순)</string>
+    <string name="sort_rating_desc">평점 (높은 순)</string>
+    <string name="sort_resolution_desc">해상도 (높은 순)</string>
+    <string name="sort_size_desc">파일 크기 (큰 순)</string>
+    <string name="sort_has_script">스크립트 영상 우선</string>
+
+    <!-- Snackbar -->
+    <string name="snackbar_folder_added">폴더 추가됨 · 스캔 시작…</string>
+    <string name="snackbar_scan_done">스캔 완료</string>
+    <string name="snackbar_scan_found">항목 %1$d개를 찾았어요</string>
+    <string name="snackbar_scan_empty">이 폴더에서 영상·만화·음성을 찾지 못했어요</string>
+    <string name="snackbar_scan_failed">스캔하지 못했어요. 다시 시도해 주세요</string>
+    <string name="scan_progress">파일 %1$d개 확인 중…</string>
+
+    <!-- Filter -->
+    <string name="filter_title">필터</string>
+    <string name="filter_only_with_script">스크립트 있는 영상만</string>
+    <string name="filter_only_favorite">즐겨찾기만</string>
+    <string name="filter_min_rating">최소 평점: %1$d★</string>
+    <string name="filter_folders">폴더</string>
+    <string name="filter_tags">태그</string>
+    <string name="filter_reset">초기화</string>
+
+    <!-- Action -->
+    <string name="action_rating">평점</string>
+    <string name="action_favorite">즐겨찾기 추가</string>
+    <string name="action_unfavorite">즐겨찾기 해제</string>
+    <string name="action_edit_tags">태그 편집</string>
+    <string name="action_save">저장</string>
+    <string name="action_cancel">취소</string>
+    <string name="action_clear">삭제</string>
+    <string name="action_apply">적용</string>
+    <string name="action_rename">이름 변경</string>
+    <string name="action_link_script">스크립트 연결</string>
+    <string name="action_unlink_script">스크립트 연결 해제</string>
+    <string name="action_delete">삭제</string>
+    <string name="rename_dialog_title">이름 변경</string>
+    <string name="rename_dialog_label">표시 이름</string>
+    <string name="rename_dialog_hint">앱에서 보이는 이름만 바뀌고 실제 파일은 그대로입니다. 비우면 원래 파일명으로 돌아갑니다.</string>
+    <string name="delete_dialog_title">삭제</string>
+    <string name="delete_dialog_msg">이 영상과 연결된 스크립트 파일을 저장소에서 영구 삭제합니다. 되돌릴 수 없습니다.</string>
+    <string name="snackbar_script_linked">스크립트 연결됨</string>
+    <string name="snackbar_script_unlinked">스크립트 연결 해제됨</string>
+    <string name="snackbar_deleted">삭제됨</string>
+    <string name="snackbar_delete_failed">삭제 실패 · 쓰기 권한이 필요합니다 (폴더 재등록)</string>
+
+    <!-- Tag dialog -->
+    <string name="tag_dialog_hint">태그를 쉼표(,)로 구분해서 입력하거나 아래 기존 태그를 누르세요</string>
+    <string name="tag_dialog_label">태그</string>
+    <string name="tag_dialog_existing">기존 태그</string>
+
+    <!-- Settings - top -->
+    <string name="nav_settings">설정</string>
+    <string name="settings_back">뒤로</string>
+
+    <!-- Settings categories -->
+    <string name="settings_category_handy">Handy Connect</string>
+    <string name="settings_category_script">스크립트</string>
+    <string name="settings_category_playback">재생</string>
+    <string name="settings_category_gesture">제스처</string>
+    <string name="settings_category_subtitle">자막</string>
+    <string name="settings_category_security">보안</string>
+    <string name="settings_category_system">시스템</string>
+    <!-- Legacy (kept for compat with older code paths) -->
+    <string name="settings_category_video">비디오</string>
+    <string name="settings_category_appearance">외관·언어</string>
+    <string name="settings_category_data">데이터</string>
+    <string name="settings_category_about">정보</string>
+
+    <!-- Handy Connect -->
+    <string name="settings_handy_key">Connection Key</string>
+    <string name="settings_handy_key_unset">등록되지 않음</string>
+    <string name="settings_handy_key_hint">handyfeeling.com 온보딩에서 발급받은 키</string>
+    <string name="settings_register">등록</string>
+    <string name="settings_edit">수정</string>
+    <string name="settings_handy_check">연결 테스트</string>
+    <string name="settings_handy_test">테스트</string>
+    <string name="settings_handy_checking">확인 중…</string>
+    <string name="settings_handy_check_hint">테스트 버튼으로 디바이스 상태 확인</string>
+    <string name="settings_sync_offset">기본 오프셋</string>
+    <string name="settings_sync_offset_value">0 ms</string>
+    <string name="settings_sync_stroke">기본 스트로크 범위</string>
+    <string name="settings_sync_stroke_value">0 – 100</string>
+    <string name="settings_sync_samples">서버 시간 샘플 수</string>
+    <string name="settings_sync_samples_value">10</string>
+
+    <!-- Script -->
+    <string name="settings_script_auto_match">자동 매칭</string>
+    <string name="settings_script_auto_match_desc">영상과 같은 이름의 .funscript 파일 자동 로드</string>
+    <string name="settings_script_multi_ext">확장자 다중 지원</string>
+    <string name="settings_script_multi_ext_desc">.funscript 외 .json 도 스크립트로 인식</string>
+    <string name="settings_script_alternate">변형 스크립트 우선</string>
+    <string name="settings_script_alternate_desc">같은 이름의 .alt·.cs.funscript가 있으면 우선 사용</string>
+    <string name="settings_script_invert">기본 반전</string>
+    <string name="settings_script_invert_desc">stroke 방향을 반대로 적용 (pos = 100 − pos)</string>
+    <string name="settings_script_range">기본 강도</string>
+
+    <!-- Playback -->
+    <string name="settings_playback_speed">기본 재생 속도</string>
+    <string name="settings_playback_aspect">기본 화면비</string>
+    <string name="settings_playback_aspect_fit">맞춤 (Fit)</string>
+    <string name="settings_playback_background">백그라운드 재생</string>
+    <string name="settings_playback_background_desc">앱이 백그라운드로 가도 계속 재생</string>
+    <string name="settings_playback_keep_screen_on">화면 자동 꺼짐 방지</string>
+    <string name="settings_playback_keep_screen_on_desc">재생 중 화면을 깬 상태로 유지</string>
+    <string name="settings_playback_loop">항상 영상 무한루프</string>
+    <string name="settings_playback_loop_desc">영상이 끝나면 처음부터 다시 재생</string>
+
+    <!-- Gesture -->
+    <string name="settings_gesture_seek_swipe">좌우 스와이프 탐색</string>
+    <string name="settings_gesture_seek_swipe_value">10초</string>
+    <string name="settings_gesture_seek_doubletap">더블탭 탐색</string>
+    <string name="settings_gesture_seek_doubletap_value">10초</string>
+    <string name="settings_gesture_brightness">좌측 세로 스와이프로 밝기 조절</string>
+    <string name="settings_gesture_volume">우측 세로 스와이프로 볼륨 조절</string>
+    <string name="settings_gesture_zoom">화면 줌</string>
+
+    <!-- Subtitle -->
+    <string name="settings_subtitle_auto">자막 자동 매칭</string>
+    <string name="settings_subtitle_auto_desc">.srt · .ass 사이드카 자동 로드</string>
+    <string name="settings_subtitle_size">자막 크기</string>
+    <string name="settings_subtitle_size_value">100%</string>
+    <string name="settings_subtitle_delay">자막 지연</string>
+    <string name="settings_subtitle_delay_value">0 ms</string>
+
+    <!-- Video -->
+    <string name="settings_video_hw_accel">비디오 하드웨어 가속</string>
+    <string name="settings_video_hw_accel_desc">끄면 소프트웨어 디코더 우선 · 다음 재생부터 적용</string>
+
+    <!-- Appearance -->
+    <string name="settings_language">언어</string>
+    <string name="settings_language_value">한국어 (시스템 따라가기)</string>
+
+    <!-- Data -->
+    <string name="settings_data_clear_library">라이브러리 초기화</string>
+    <string name="settings_data_clear_cache">썸네일 캐시 삭제</string>
+    <string name="settings_data_rescan">전체 폴더 다시 스캔</string>
+
+    <!-- About -->
+    <string name="settings_version_value">버전 0.2.0 · MVP-2</string>
+
+    <!-- Network (SMB) folder -->
+    <string name="tab_local">로컬</string>
+    <string name="tab_network">네트워크</string>
+    <string name="folder_dialog_add_network">네트워크 폴더 추가</string>
+    <string name="smb_dialog_title">네트워크 폴더 추가</string>
+    <string name="smb_host">호스트 (예: 192.168.0.10)</string>
+    <string name="smb_share">공유 이름</string>
+    <string name="smb_path">하위 경로 (선택)</string>
+    <string name="smb_username">사용자 (선택)</string>
+    <string name="smb_password">비밀번호 (선택)</string>
+    <string name="smb_add">추가</string>
+    <string name="smb_added">네트워크 영상 %1$d개를 추가했어요</string>
+    <string name="smb_empty">영상을 찾지 못했어요. 호스트·공유 이름·계정을 확인해 주세요</string>
+    <string name="network_empty_title">네트워크 영상이 없어요</string>
+    <string name="network_empty_subtitle">네트워크 폴더를 추가하거나 연결을 확인해 주세요</string>
+
+    <!-- 하단 탭 -->
+    <string name="nav_home">홈</string>
+    <string name="nav_folders">폴더</string>
+
+    <!-- 정렬·필터 시트 -->
+    <string name="sort_tab">정렬</string>
+    <string name="filter_tab">필터</string>
+    <string name="filter_tab_count">필터 %1$d</string>
+    <string name="sort_field_label">정렬 기준</string>
+    <string name="sort_direction_label">방향</string>
+    <string name="sort_direction_desc">내림차순</string>
+    <string name="sort_direction_asc">오름차순</string>
+    <string name="sort_field_added">추가순</string>
+    <string name="sort_field_title">제목</string>
+    <string name="sort_field_duration">길이</string>
+    <string name="sort_field_rating">별점</string>
+    <string name="sort_field_resolution">해상도</string>
+    <string name="sort_field_size">크기</string>
+    <string name="library_filter_sort">필터·정렬</string>
+
+    <!-- 빠른 필터 -->
+    <string name="quick_all">전체</string>
+    <string name="quick_sync">Sync</string>
+    <string name="quick_favorite">즐겨찾기</string>
+    <string name="quick_rating4">★ 4+</string>
+
+    <!-- 홈 빈 화면 -->
+    <string name="library_empty_go_folders">폴더 탭에서 영상이 있는 폴더를 추가해 주세요</string>
+    <string name="library_no_result">조건에 맞는 영상이 없어요</string>
+    <string name="library_no_result_sub">검색어나 필터를 바꿔 보세요</string>
+
+    <!-- 폴더 탭 -->
+    <string name="folder_rescan_all">전체 다시 스캔</string>
+    <string name="folder_menu_rescan">이 폴더 다시 스캔</string>
+    <string name="folder_menu_remove">등록 폴더 제거</string>
+    <string name="folder_menu_voice_on">음성 폴더로 지정</string>
+    <string name="folder_menu_voice_off">음성 폴더 지정 해제</string>
+    <string name="folder_voice_group">음성 폴더</string>
+    <string name="folder_voice_count">트랙 %1$d개</string>
+    <string name="folder_remove_title">폴더를 제거할까요?</string>
+    <string name="folder_remove_msg">등록한 폴더 \"%1$s\" 와 그 하위 폴더가 목록에서 모두 사라집니다. 실제 파일은 지워지지 않고, 별점·태그는 보관됩니다.</string>
+    <string name="folder_video_count">영상 %1$d개</string>
+    <string name="folder_empty_title">등록된 폴더가 없어요</string>
+    <string name="folder_empty_subtitle">영상이 있는 폴더를 추가하면 하위 폴더까지 자동으로 나뉩니다</string>
+    <string name="folder_empty_scanned">폴더에서 영상을 찾지 못했어요</string>
+    <string name="folder_empty_scanned_sub">다시 스캔하거나 다른 폴더를 추가해 보세요</string>
+
+    <!-- 시간 표시 -->
+    <string name="time_never">스캔 안 함</string>
+    <string name="time_just_now">방금</string>
+    <string name="time_minutes_ago">%1$d분 전</string>
+    <string name="time_hours_ago">%1$d시간 전</string>
+    <string name="time_days_ago">%1$d일 전</string>
+
+    <!-- 공통 액션 -->
+    <string name="action_more">더보기</string>
+    <string name="action_back">뒤로</string>
+    <string name="action_play">재생</string>
+
+    <string name="folder_videos_empty">이 폴더에 영상이 없어요</string>
+    <string name="folder_videos_empty_sub">파일을 옮겼거나 지웠다면 폴더를 다시 스캔해 보세요</string>
+    <string name="player_load_failed">영상을 불러올 수 없습니다</string>
+    <string name="player_error">재생하지 못했어요</string>
+    <string name="library_video_count">영상 %1$d개</string>
+
+    <!-- 2.0 -->
+    <string name="nav_video">영상</string>
+    <string name="nav_comic">만화</string>
+    <string name="nav_voice">음성</string>
+    <string name="action_open">열기</string>
+    <string name="action_retry">다시 시도</string>
+    <string name="player_sleep">잠자기 타이머</string>
+    <string name="player_sleep_minutes">%1$d분 후 정지</string>
+    <string name="player_sleep_track_end">이 트랙이 끝나면 정지</string>
+    <string name="player_sleep_off">타이머 끄기</string>
+    <string name="mini_restore">플레이어 올리기</string>
+    <string name="mini_dock">작게 숨기기</string>
+    <string name="mini_close">재생 종료</string>
+    <string name="mini_sync_preparing">Sync 준비 중</string>
+    <string name="mini_sync_error">Handy 오류</string>
+    <string name="handy_chip_checking">연결 확인 중</string>
+    <string name="handy_chip_offline">Handy 오프라인</string>
+    <string name="comic_local">내 만화</string>
+    <string name="comic_online">온라인</string>
+    <string name="comic_saved">저장됨</string>
+    <string name="comic_search_hint">제목·태그 검색…</string>
+    <string name="online_search_hint">검색어·태그 (예: female:glasses)</string>
+    <string name="comic_empty_title">만화가 없어요</string>
+    <string name="comic_empty_sub">폴더 탭에서 이미지 폴더나 zip/cbz가 든 폴더를 추가하세요</string>
+    <string name="comic_pages">%1$d쪽</string>
+    <string name="online_lang_mine">내 언어</string>
+    <string name="online_lang_all">모든 언어</string>
+    <string name="online_latest">최신</string>
+    <string name="online_popular">인기(주간)</string>
+    <string name="online_error">불러오지 못했어요. 네트워크를 확인하세요</string>
+    <string name="online_save">저장</string>
+    <string name="online_unsave">저장 해제</string>
+    <string name="saved_empty_title">저장한 작품이 없어요</string>
+    <string name="saved_empty_sub">온라인 작품을 길게 눌러 저장하세요</string>
+    <string name="reader_load_failed">이 만화를 열지 못했어요</string>
+    <string name="reader_mode">보기 방식</string>
+    <string name="reader_mode_ltr">쪽 넘김 (왼→오)</string>
+    <string name="reader_mode_rtl">쪽 넘김 (오→왼)</string>
+    <string name="reader_mode_vertical">세로 스크롤</string>
+    <string name="voice_search_hint">제목·태그·RJ 코드 검색…</string>
+    <string name="voice_empty_title">음성 작품이 없어요</string>
+    <string name="voice_empty_sub">폴더 탭에서 음성(mp3·m4a·flac·wav 등)이 든 폴더를 추가하세요</string>
+    <string name="voice_tracks">%1$d트랙</string>
+    <string name="voice_scripts">스크립트 %1$d개</string>
+    <string name="folder_media_counts">영상 %1$d · 만화 %2$d · 음성 %3$d</string>
+    <string name="folder_videos_local">영상 폴더 · 로컬</string>
+    <string name="folder_videos_network">영상 폴더 · 네트워크</string>
+    <string name="filter_favorite">필터 즐겨찾기</string>
+    <string name="hidden_title">숨긴 필터</string>
+    <string name="hidden_hint">태그 또는 낱말</string>
+    <string name="hidden_add">추가</string>
+    <string name="hidden_remove">해제</string>
+    <string name="hidden_empty">숨긴 필터가 없어요. 온라인 목록에서 보고 싶지 않은 태그나 낱말을 추가하세요.</string>
+    <string name="hidden_tip">누르면 검색, 길게 누르면 숨기기·해제</string>
+    <string name="online_all_hidden">찾은 작품이 모두 숨긴 필터에 걸렸어요</string>
+    <string name="online_continue">계속 찾기</string>
+
+    <!-- 설정·잠금·재생 화면 -->
+    <string name="settings_title">설정</string>
+    <string name="settings_category_comic">만화·음성</string>
+    <string name="settings_category_lab">실험실</string>
+    <string name="settings_group_device">기기</string>
+    <string name="settings_group_app">앱</string>
+    <string name="settings_auto_connect">앱 시작 시 자동 연결</string>
+    <string name="settings_auto_connect_desc">로비에서 Handy 연결과 시간 동기화를 미리 해 둡니다(첫 재생이 빨라짐)</string>
+    <string name="settings_handy_connected">연결됨</string>
+    <string name="settings_handy_offline">디바이스 오프라인</string>
+    <string name="settings_error">오류: %1$s</string>
+    <string name="settings_unknown">알 수 없음</string>
+    <string name="settings_stroke_range">스트로크 범위</string>
+    <string name="settings_default_script">기본 스크립트</string>
+    <string name="settings_default_script_desc">스크립트 없는 영상에 단순 왕복 패턴 자동 재생</string>
+    <string name="settings_default_script_speed">왕복 속도: %1$d회/분</string>
+    <string name="settings_playback_aspect_fill">채움 (Fill)</string>
+    <string name="settings_playback_aspect_stretch">늘림 (Stretch)</string>
+    <string name="settings_mini_on_back">뒤로가기 시 미니 플레이어</string>
+    <string name="settings_mini_on_back_desc">재생을 멈추지 않고 작은 창으로 내려 다른 화면(만화 등)을 볼 수 있게</string>
+    <string name="settings_from_start">항상 처음부터 재생</string>
+    <string name="settings_from_start_desc">이어보기를 끄고 영상을 열 때마다 처음부터 시작</string>
+    <string name="settings_reader_ltr">쪽 넘김 (왼쪽 → 오른쪽)</string>
+    <string name="settings_reader_rtl">쪽 넘김 (오른쪽 → 왼쪽, 일본 만화)</string>
+    <string name="settings_reader_vertical">세로 스크롤 (웹툰)</string>
+    <string name="settings_language_all">전체</string>
+    <string name="settings_reader_mode">만화 보기 방식</string>
+    <string name="settings_volume_keys">볼륨 키로 넘기기</string>
+    <string name="settings_volume_keys_desc">만화를 볼 때 볼륨 아래 = 다음, 위 = 이전</string>
+    <string name="settings_online">온라인 만화</string>
+    <string name="settings_online_desc">만화 탭에 온라인 검색·저장 표시 (끄면 로컬만, 네트워크 사용 없음)</string>
+    <string name="settings_online_language">온라인 기본 언어</string>
+    <string name="settings_online_site">온라인 사이트 주소</string>
+    <string name="settings_online_site_default">기본값</string>
+    <string name="settings_online_site_hint">사이트가 주소를 옮겼을 때 새 주소를 입력하세요. 비워 두면 기본 주소를 써요.</string>
+    <string name="settings_hidden_filters">숨긴 필터</string>
+    <string name="settings_none">없음</string>
+    <string name="settings_count">%1$d개</string>
+    <string name="settings_audio_background">음성 백그라운드 재생</string>
+    <string name="settings_audio_background_desc">화면을 꺼도 음성 작품은 계속 재생 (영상은 \'재생\' 설정을 따름)</string>
+    <string name="settings_seconds">%1$d초</string>
+    <string name="settings_gesture_seek_doubletap_time">더블탭 탐색 시간</string>
+    <string name="settings_gesture_zoom_desc">두 손가락 핀치로 원본/fit/fill 순환</string>
+    <string name="settings_subtitle_small">작게</string>
+    <string name="settings_subtitle_medium">중간</string>
+    <string name="settings_subtitle_large">크게</string>
+    <string name="settings_lock">앱 시작화면 잠금</string>
+    <string name="settings_lock_desc">앱 실행 시 패턴 잠금 화면 표시</string>
+    <string name="settings_lock_pattern">잠금패턴 설정</string>
+    <string name="settings_lock_registered">등록됨</string>
+    <string name="settings_lock_reset">재설정</string>
+    <string name="settings_lock_change">잠금패턴 변경</string>
+    <string name="settings_change">변경</string>
+    <string name="settings_lock_delete">잠금패턴 삭제</string>
+    <string name="settings_delete">삭제</string>
+    <string name="settings_lock_confirm">현재 패턴 확인</string>
+    <string name="settings_lock_confirm_delete">패턴 확인 후 삭제</string>
+    <string name="settings_lock_new">새 잠금패턴</string>
+    <string name="settings_lock_again">확인을 위해 다시 입력</string>
+    <string name="settings_lock_min">최소 4점이 필요합니다</string>
+    <string name="settings_lock_mismatch_retry">패턴이 일치하지 않습니다. 처음부터 다시 입력하세요.</string>
+    <string name="settings_lock_draw_current">현재 패턴을 그려주세요</string>
+    <string name="settings_language_system">시스템 따라가기</string>
+    <string name="settings_language_ko">한국어</string>
+    <string name="settings_lab_notice">검증 중인 기능이라 기기에 따라 오류가 날 수 있습니다. 문제가 생길 시, 해당 기능을 끄고 앱을 다시시작해주세요.</string>
+    <string name="settings_lab_sharpen">선명하게 보정</string>
+    <string name="settings_lab_sharpen_desc">화면에 맞춰 늘릴 때 선명하게</string>
+    <string name="settings_lab_shader">셰이더</string>
+    <string name="settings_lab_strength">보정 강도</string>
+    <string name="settings_lab_heatmap">스크립트 강도 히트맵</string>
+    <string name="settings_lab_heatmap_desc">시크바 아래에 격한 구간을 표시</string>
+    <string name="settings_lab_voice_sync">음성 동기화</string>
+    <string name="settings_lab_voice_sync_off">OFF</string>
+    <string name="settings_lab_voice_sync_audio">음성에 맞추기</string>
+    <string name="settings_lab_voice_sync_default">기본 스크립트</string>
+    <string name="settings_lab_voice_sync_off_desc">스크립트가 없는 음성에서는 아무것도 하지 않아요</string>
+    <string name="settings_lab_voice_sync_audio_desc">소리 크기를 따라 자동으로 움직여요. 처음 듣는 트랙은 분석이 끝난 뒤 시작해요</string>
+    <string name="settings_lab_voice_sync_default_desc">스크립트 없는 영상에 쓰는 기본 스크립트로 움직여요</string>
+    <string name="settings_lab_voice_sync_speed">기본 속도</string>
+    <string name="settings_lab_voice_sync_slow">천천히</string>
+    <string name="settings_lab_voice_sync_fast">빠르게</string>
+    <string name="settings_restart">앱 다시 시작</string>
+    <string name="settings_restart_desc">바꾼 설정을 지금 적용</string>
+    <string name="settings_shader_cas">CAS · 대비 적응형</string>
+    <string name="settings_shader_rcas">RCAS · 노이즈 억제</string>
+    <string name="settings_shader_luma">LumaSharpen · 색 번짐 없음</string>
+    <string name="settings_shader_unsharp">언샤프 마스크 · 가장 강함</string>
+    <string name="settings_level_low">약</string>
+    <string name="settings_level_medium">중</string>
+    <string name="settings_level_high">강</string>
+    <string name="settings_data_clear_library_desc">폴더·영상·별점·태그를 모두 초기화 · 실제 파일은 안전</string>
+    <string name="settings_reset">초기화</string>
+    <string name="settings_version">앱 버전</string>
+    <string name="settings_reset_confirm">라이브러리를 초기화할까요?</string>
+    <string name="settings_reset_confirm_desc">폴더·영상 목록 및 별점·즐겨찾기·태그까지 모두 삭제됩니다.</string>
+    <string name="settings_reset_done">초기화됨</string>
+    <string name="settings_reset_failed">초기화 중 오류가 났어요. 다시 시도해 주세요</string>
+    <string name="settings_ok">확인</string>
+    <string name="settings_cancel">취소</string>
+    <string name="settings_close">닫기</string>
+    <string name="settings_save">저장</string>
+    <string name="lock_mismatch">패턴이 일치하지 않습니다</string>
+    <string name="lock_draw">패턴을 그려주세요</string>
+    <string name="lock_forgot">패턴을 잊으셨나요? 라이브러리 초기화 후 해제</string>
+    <string name="lock_reset_title">패턴 초기화</string>
+    <string name="lock_reset_desc">라이브러리(폴더·평점·태그 등)를 모두 삭제하고 잠금을 해제합니다. 영상 파일 자체는 지워지지 않습니다.</string>
+    <string name="lock_reset_confirm">초기화하고 해제</string>
+    <string name="player_brightness">밝기 %1$d%%</string>
+    <string name="player_volume_percent">볼륨 %1$d%%</string>
+    <string name="player_bg_channel_desc">Pengnini 백그라운드 재생 상태 알림</string>
+    <string name="player_bg_playing">백그라운드 재생 중</string>
+    <string name="player_quickslot">스크립트 퀵슬롯</string>
+    <string name="player_rotate">화면 회전 토글</string>
+    <string name="player_script_offset">스크립트 오프셋</string>
+    <string name="player_position">재생 위치</string>
+    <string name="player_prev">이전</string>
+    <string name="player_next">다음</string>
+    <string name="player_pause">일시정지</string>
+    <string name="player_unmute">음소거 해제</string>
+    <string name="player_mute">음소거</string>
+    <string name="player_subtitle_off">자막 끄기</string>
+    <string name="player_subtitle_on">자막 켜기</string>
+    <string name="player_loop_off">루프 끄기</string>
+    <string name="player_loop_on">루프 켜기</string>
+    <string name="player_volume">음량</string>
+    <string name="player_sync_preparing">Sync 준비 중</string>
+    <string name="player_analyzing">음성 분석 중 %1$d%%</string>
+    <string name="player_sync_error">Handy 오류 · 재시도</string>
+</resources>
