@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -32,6 +33,8 @@ import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -101,12 +104,46 @@ fun LibraryScreen(
 
     val activeFilterCount = countActiveFilters(filter)
 
+    // 실험실 '온라인 영상'을 켜면 내 영상 / 온라인을 오간다. 끄면 온라인 쪽은 아예 열리지 않는다.
+    val labForum by com.pengnini.app.Container.prefs.labForum.collectAsStateWithLifecycle(initialValue = false)
+    var online by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(labForum) { if (!labForum) online = false }
+    val forumVm: com.pengnini.app.ui.online.ForumViewModel = viewModel()
+    val forumSearch by forumVm.searchText.collectAsStateWithLifecycle()
+    val forumTasks by forumVm.tasks.collectAsStateWithLifecycle()
+    var forumSearchMode by remember { mutableStateOf(false) }
+    var downloadsOpen by remember { mutableStateOf(false) }
+    var accountOpen by remember { mutableStateOf(false) }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHost) },
         topBar = {
+            if (online) {
+                TabTopBar(
+                    title = if (usesRail()) stringResource(R.string.nav_video) else "Pengnini",
+                    titleExtra = { SourceSwitch(online, onSelect = { online = it }) },
+                    searchMode = forumSearchMode,
+                    search = forumSearch,
+                    onSearchChange = { forumVm.searchText.value = it },
+                    onSearchMode = {
+                        forumSearchMode = it
+                        if (!it) forumVm.submitQuery("")
+                    },
+                    searchHint = stringResource(R.string.online_video_search_hint),
+                    onSubmit = { forumVm.submitQuery(forumVm.searchText.value) },
+                    actions = {
+                        val active = forumTasks.count { it.state == com.pengnini.app.data.forum.Downloads.State.RUNNING || it.state == com.pengnini.app.data.forum.Downloads.State.QUEUED }
+                        BadgedBox(badge = { if (active > 0) Badge(containerColor = Tone.accent) { Text("$active") } }) {
+                            SquareButton(Icons.Outlined.Download, stringResource(R.string.dl_title), onClick = { downloadsOpen = true })
+                        }
+                        SquareButton(Icons.Outlined.AccountCircle, stringResource(R.string.online_account), onClick = { accountOpen = true })
+                    },
+                )
+            } else {
             TabTopBar(
                 // 사이드바에 로고가 없는 화면에서는 좌상단에 영문 로고를 둔다.
                 title = if (usesRail()) stringResource(R.string.nav_video) else "Pengnini",
+                titleExtra = { if (labForum) SourceSwitch(online, onSelect = { online = it }) },
                 searchMode = searchMode,
                 search = search,
                 onSearchChange = { vm.setSearch(it) },
@@ -131,8 +168,13 @@ fun LibraryScreen(
                     }
                 },
             )
+            }
         },
     ) { padding ->
+        if (online) {
+            Box(Modifier.fillMaxSize().padding(padding)) { com.pengnini.app.ui.online.OnlineVideos(forumVm) }
+            return@Scaffold
+        }
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             if (initialLoaded && hasFolders) {
                 QuickFilterRow(
@@ -185,6 +227,9 @@ fun LibraryScreen(
             }
         }
     }
+
+    if (downloadsOpen) com.pengnini.app.ui.online.DownloadsSheet(forumVm, onDismiss = { downloadsOpen = false })
+    if (accountOpen) com.pengnini.app.ui.online.OnlineAccountDialog(forumVm, onDismiss = { accountOpen = false })
 
     if (sheetOpen) {
         FilterSortSheet(
@@ -295,4 +340,19 @@ private fun EmptyResult(modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+/** 내 영상 / 온라인 전환. 넓은 화면은 제목 옆, 좁은 화면은 제목 아래 한 줄. */
+@Composable
+private fun SourceSwitch(online: Boolean, onSelect: (Boolean) -> Unit) {
+    com.pengnini.app.ui.common.Segmented(
+        options = listOf(stringResource(R.string.video_mine), stringResource(R.string.video_online)),
+        selected = if (online) 1 else 0,
+        onSelect = { onSelect(it == 1) },
+        modifier = if (isWide()) {
+            Modifier.width(if (usesRail()) 230.dp else 200.dp)
+        } else {
+            Modifier.fillMaxWidth().padding(horizontal = pagePadding()).padding(bottom = Space.xs)
+        },
+    )
 }

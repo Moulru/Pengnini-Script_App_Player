@@ -4,10 +4,16 @@
         <exclude domain="sharedpref" path="pengnini_secure.xml"/>
         <exclude domain="sharedpref" path="pengnini_secure_smb.xml"/>
         <exclude domain="sharedpref" path="pengnini_lock.xml"/>
+        <exclude domain="root" path="app_webview/"/>
+        <exclude domain="file" path="downloads.json"/>
+        <exclude domain="file" path="downloads_done.txt"/>
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="pengnini_secure.xml"/>
         <exclude domain="sharedpref" path="pengnini_secure_smb.xml"/>
         <exclude domain="sharedpref" path="pengnini_lock.xml"/>
+        <exclude domain="root" path="app_webview/"/>
+        <exclude domain="file" path="downloads.json"/>
+        <exclude domain="file" path="downloads_done.txt"/>
     </device-transfer>
 </data-extraction-rules>

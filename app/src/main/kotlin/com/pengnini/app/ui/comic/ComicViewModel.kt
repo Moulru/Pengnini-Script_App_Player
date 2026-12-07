@@ -207,7 +207,8 @@ class ComicViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun ensureStarted() {
-        if (job == null || _online.value.items.isEmpty() && !_online.value.loading && _online.value.error == null) refresh()
+        // 처음 한 번만. 다시 화면에 들어올 때마다 새로 부르면 보던 위치를 잃는다.
+        if (job == null) refresh()
     }
 
     fun loadMore(force: Boolean = false) {

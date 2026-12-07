@@ -75,6 +75,17 @@ class PrefsStore(context: Context) {
     val handyAutoConnect: Flow<Boolean> = pref { it[KEY_HANDY_AUTO_CONNECT] ?: true }
     /** 플레이어에서 뒤로가기 = 미니 플레이어로 내리기(끄면 재생 종료). */
     val miniOnBack: Flow<Boolean> = pref { it[KEY_MINI_ON_BACK] ?: true }
+    /** 영상 재생 중 홈으로 나가면 작은 창으로 계속 보기. */
+    val pipAuto: Flow<Boolean> = pref { it[KEY_PIP_AUTO] ?: true }
+
+    // 2.2 — 실험실: 온라인 영상(게시판에서 스크립트·영상 받기)
+    val labForum: Flow<Boolean> = pref { it[KEY_LAB_FORUM] ?: false }
+    /** 받을 폴더(SAF 트리 URI). 비어 있으면 처음 받을 때 묻는다. */
+    val forumFolder: Flow<String> = pref { it[KEY_FORUM_FOLDER] ?: "" }
+    val forumSort: Flow<String> = pref { it[KEY_FORUM_SORT] ?: "latest" }
+    /** 포함·제외 태그. 줄바꿈으로 구분. */
+    val forumInclude: Flow<List<String>> = pref { it[KEY_FORUM_INCLUDE].orEmpty().split('\n').filter { s -> s.isNotBlank() } }
+    val forumExclude: Flow<List<String>> = pref { it[KEY_FORUM_EXCLUDE].orEmpty().split('\n').filter { s -> s.isNotBlank() } }
     /** 만화 보기 방식: ltr(왼→오) / rtl(오→왼, 일본 만화) / vertical(세로 스크롤). */
     val readerMode: Flow<String> = pref { it[KEY_READER_MODE] ?: "ltr" }
     val readerVolumeKeys: Flow<Boolean> = pref { it[KEY_READER_VOLUME_KEYS] ?: true }
@@ -143,6 +154,16 @@ class PrefsStore(context: Context) {
 
     suspend fun setHandyAutoConnect(v: Boolean) { ds.edit { it[KEY_HANDY_AUTO_CONNECT] = v } }
     suspend fun setMiniOnBack(v: Boolean) { ds.edit { it[KEY_MINI_ON_BACK] = v } }
+    suspend fun setPipAuto(v: Boolean) { ds.edit { it[KEY_PIP_AUTO] = v } }
+    suspend fun setLabForum(v: Boolean) { ds.edit { it[KEY_LAB_FORUM] = v } }
+    suspend fun setForumFolder(v: String) { ds.edit { it[KEY_FORUM_FOLDER] = v } }
+    suspend fun setForumSort(v: String) { ds.edit { it[KEY_FORUM_SORT] = v } }
+    suspend fun setForumTags(include: List<String>, exclude: List<String>) {
+        ds.edit {
+            it[KEY_FORUM_INCLUDE] = include.joinToString("\n")
+            it[KEY_FORUM_EXCLUDE] = exclude.joinToString("\n")
+        }
+    }
     suspend fun setReaderMode(v: String) { ds.edit { it[KEY_READER_MODE] = v } }
     suspend fun setReaderVolumeKeys(v: Boolean) { ds.edit { it[KEY_READER_VOLUME_KEYS] = v } }
     suspend fun setComicOnline(v: Boolean) { ds.edit { it[KEY_COMIC_ONLINE] = v } }
@@ -197,6 +218,12 @@ class PrefsStore(context: Context) {
         val KEY_LAB_SHARPEN_SHADER = stringPreferencesKey("lab_sharpen_shader")
         val KEY_HANDY_AUTO_CONNECT = booleanPreferencesKey("handy_auto_connect")
         val KEY_MINI_ON_BACK = booleanPreferencesKey("mini_on_back")
+        val KEY_PIP_AUTO = booleanPreferencesKey("pip_auto")
+        val KEY_LAB_FORUM = booleanPreferencesKey("lab_forum")
+        val KEY_FORUM_FOLDER = stringPreferencesKey("forum_folder")
+        val KEY_FORUM_SORT = stringPreferencesKey("forum_sort")
+        val KEY_FORUM_INCLUDE = stringPreferencesKey("forum_include")
+        val KEY_FORUM_EXCLUDE = stringPreferencesKey("forum_exclude")
         val KEY_READER_MODE = stringPreferencesKey("reader_mode")
         val KEY_READER_VOLUME_KEYS = booleanPreferencesKey("reader_volume_keys")
         val KEY_COMIC_ONLINE = booleanPreferencesKey("comic_online")

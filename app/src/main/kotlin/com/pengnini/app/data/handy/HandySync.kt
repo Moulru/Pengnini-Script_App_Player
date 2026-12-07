@@ -101,6 +101,7 @@ class HandySync(
                     // 일시적 네트워크 블립은 짧게 재시도해 자가회복, 계속 실패할 때만 오류 표시.
                     is DeviceCommand.Play ->
                         if (retry { handy.play(cmd.serverTime, cmd.startTimeMs) }) {
+                            stopRetries = 0
                             if (initialized && _state.value is HandySyncState.Error) {
                                 _state.value = HandySyncState.Ready
                             }
@@ -167,6 +168,21 @@ class HandySync(
         if (t != null) start()
     }
 
+    /**
+     * 길이를 모른 채(네트워크 공유 등) 기본 패턴을 임시 길이로 올렸다면, 실제 길이를 알게 됐을 때 다시 만든다.
+     * 그래야 임시 길이보다 긴 영상 뒷부분에서 멈추지 않는다.
+     */
+    fun updateDuration(key: String, durationMs: Long) {
+        val t = target ?: return
+        if (t.key != key || t.durationMs > 0 || durationMs <= 0) return
+        target = t.copy(durationMs = durationMs)
+        if (t.scriptUri != null || !handy.hasKey) return
+        scope.launch {
+            if (t.isAudio && prefs.labVoiceSync.first() != VOICE_SYNC_DEFAULT) return@launch
+            if (target?.key == key && (initialized || setupJob?.isActive == true)) resync()
+        }
+    }
+
     private fun reset() {
         setupJob?.cancel()
         initialized = false
@@ -229,7 +245,10 @@ class HandySync(
                     _state.value = HandySyncState.Error("setup 실패")
                     return@launch
                 }
-                serverOffset = handy.syncOffset(samples = 10)
+                serverOffset = handy.syncOffset(samples = 10) ?: run {
+                    _state.value = HandySyncState.Error("시간 동기화 실패")
+                    return@launch
+                }
                 if (speed != uploadSpeed) {
                     resync()
                     return@launch

@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,10 @@ fun GestureOverlay(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    // 제스처 블록은 키가 같으면 처음 람다를 계속 쥐고 있어서, 트랙이 바뀐 뒤에도 최신 콜백을 부르게 한다.
+    val toggleControls by rememberUpdatedState(onToggleControls)
+    val seekRelative by rememberUpdatedState(onSeekRelative)
+    val zoomBy by rememberUpdatedState(onZoom)
     val activity = remember(context) { context.findActivity() }
     val audio = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val maxVol = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
@@ -91,7 +96,7 @@ fun GestureOverlay(
                         if (event.changes.size >= 2) {
                             val zoom = event.calculateZoom()
                             if (zoom != 1f) {
-                                onZoom(zoom)
+                                zoomBy(zoom)
                                 event.changes.forEach { it.consume() }
                             }
                         }
@@ -100,10 +105,10 @@ fun GestureOverlay(
             }
             .pointerInput("tap-$seekSec") {
                 detectTapGestures(
-                    onTap = { onToggleControls() },
+                    onTap = { toggleControls() },
                     onDoubleTap = { off ->
                         val isLeft = off.x < size.width / 2
-                        onSeekRelative((if (isLeft) -1 else 1) * seekSec * 1000L)
+                        seekRelative((if (isLeft) -1 else 1) * seekSec * 1000L)
                     },
                 )
             }

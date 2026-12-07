@@ -55,6 +55,7 @@ class PengniniApplication : Application(), ImageLoaderFactory {
         super.onCreate()
         Container.init(this)
         Online.init(this)
+        com.pengnini.app.data.forum.Downloads.init(this)
         // 저장된 언어 설정을 비동기로 적용 (잠시 깜빡일 수 있지만 가벼움 우선)
         CoroutineScope(Dispatchers.Main).launch {
             val lang = runCatching { Container.prefs.language.first() }.getOrDefault("system")

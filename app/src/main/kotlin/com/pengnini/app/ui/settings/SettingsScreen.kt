@@ -590,6 +590,7 @@ private fun PlaybackContent() {
     val loop by prefs.loopEnabled.collectAsStateWithLifecycle(initialValue = false)
     val alwaysFromStart by prefs.alwaysStartFromBeginning.collectAsStateWithLifecycle(initialValue = false)
     val miniOnBack by prefs.miniOnBack.collectAsStateWithLifecycle(initialValue = true)
+    val pipAuto by prefs.pipAuto.collectAsStateWithLifecycle(initialValue = true)
 
     var speedDialogOpen by remember { mutableStateOf(false) }
     var aspectDialogOpen by remember { mutableStateOf(false) }
@@ -621,6 +622,13 @@ private fun PlaybackContent() {
                 subtitle = stringResource(R.string.settings_mini_on_back_desc),
                 checked = miniOnBack,
                 onCheckedChange = { scope.launch { prefs.setMiniOnBack(it) } },
+            )
+            BoundSwitchRow(
+                icon = Icons.Outlined.PlayCircle,
+                title = stringResource(R.string.settings_pip_auto),
+                subtitle = stringResource(R.string.settings_pip_auto_desc),
+                checked = pipAuto,
+                onCheckedChange = { scope.launch { prefs.setPipAuto(it) } },
             )
             BoundSwitchRow(
                 icon = Icons.Outlined.PlayCircle,
@@ -1087,6 +1095,7 @@ private fun LabContent() {
     val voiceSyncSpeed by prefs.labVoiceSyncSpeed.collectAsStateWithLifecycle(initialValue = 40)
     val defaultCpm by prefs.defaultScriptCpm.collectAsStateWithLifecycle(initialValue = 60)
     var voiceSyncDialogOpen by remember { mutableStateOf(false) }
+    val labForum by prefs.labForum.collectAsStateWithLifecycle(initialValue = false)
     var strengthDialogOpen by remember { mutableStateOf(false) }
     var shaderDialogOpen by remember { mutableStateOf(false) }
     // 설정 저장은 비동기라, 바꾸자마자 재시작하면 디스크에 닿기 전에 프로세스가 죽을 수 있다.
@@ -1129,6 +1138,16 @@ private fun LabContent() {
                 )
             }
         }
+    }
+
+    SectionCard(modifier = Modifier.fillMaxWidth()) {
+        BoundSwitchRow(
+            icon = Icons.Outlined.Public,
+            title = stringResource(R.string.settings_lab_forum),
+            subtitle = stringResource(R.string.settings_lab_forum_desc),
+            checked = labForum,
+            onCheckedChange = { write { prefs.setLabForum(it) } },
+        )
     }
 
     SectionCard(modifier = Modifier.fillMaxWidth()) {

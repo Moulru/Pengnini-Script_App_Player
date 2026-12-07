@@ -137,6 +137,11 @@ import com.pengnini.app.ui.common.formatResolution
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material.icons.outlined.ViewInAr
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
 
 private val SpeedOptions = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 private const val MIN_ZOOM = 0.5f
@@ -236,6 +241,18 @@ fun FullPlayer(controller: PlaybackController = Container.playback) {
     val isAudio = v.kind == MediaKind.AUDIO
     val picture = v.hasPicture
 
+    // VR: 영상마다 고른 방식(없으면 이름으로 짐작). 끄면 평소 화면.
+    var vrMode by remember(v.uri) { mutableStateOf(if (picture) VrModes.get(context, v) else VrMode.OFF) }
+    var vrGyro by remember { mutableStateOf(VrModes.gyro(context)) }
+    // 화면 하나에 카메라 하나 — 목록에서 다음 곡으로 넘어가면 정면으로만 되돌린다.
+    val vrCamera = remember { VrCamera() }
+    LaunchedEffect(v.uri) { vrCamera.recenter() }
+    var vrMenuOpen by remember { mutableStateOf(false) }
+    val vr = picture && vrMode != VrMode.OFF
+    // 작은 창 안에서는 영상만 보인다(조작은 창의 버튼으로).
+    val inPip by Pip.active
+    val pipAvailable = remember { Pip.supported(context) }
+
     var scriptPopupOpen by remember { mutableStateOf(false) }
     var speedMenuOpen by remember { mutableStateOf(false) }
     var sleepMenuOpen by remember { mutableStateOf(false) }
@@ -260,8 +277,8 @@ fun FullPlayer(controller: PlaybackController = Container.playback) {
     val sliding = seekingPositionMs != null || volumeTouching
 
     // 음성은 표지·대사를 보는 화면이라 조작 막대를 숨기지 않는다.
-    LaunchedEffect(controlsVisible, isPlaying, scriptPopupOpen, speedMenuOpen, sleepMenuOpen, picture, sliding) {
-        if (picture && controlsVisible && isPlaying && !sliding && !scriptPopupOpen && !speedMenuOpen && !sleepMenuOpen) {
+    LaunchedEffect(controlsVisible, isPlaying, scriptPopupOpen, speedMenuOpen, sleepMenuOpen, vrMenuOpen, picture, sliding) {
+        if (picture && controlsVisible && isPlaying && !sliding && !scriptPopupOpen && !speedMenuOpen && !sleepMenuOpen && !vrMenuOpen) {
             delay(3000)
             controlsVisible = false
         }
@@ -291,6 +308,15 @@ fun FullPlayer(controller: PlaybackController = Container.playback) {
                 transcript = transcript,
                 positionMs = positionMs,
                 onSeek = { controller.seekTo(it) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (vr) {
+            VrVideo(
+                player = exo,
+                mode = vrMode,
+                camera = vrCamera,
+                gyro = vrGyro,
+                onTap = { controlsVisible = !controlsVisible },
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -360,7 +386,7 @@ fun FullPlayer(controller: PlaybackController = Container.playback) {
         }
 
         AnimatedVisibility(
-            visible = controlsVisible,
+            visible = controlsVisible && !inPip,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
@@ -371,6 +397,35 @@ fun FullPlayer(controller: PlaybackController = Container.playback) {
                 video = if (v.durationMs > 0) v else v.copy(durationMs = exo.duration.coerceAtLeast(0L)),
                 backIcon = if (miniOnBack) Icons.Outlined.KeyboardArrowDown else Icons.AutoMirrored.Outlined.ArrowBack,
                 extra = {
+                    if (picture && pipAvailable) {
+                        GlassButton(Icons.Outlined.PictureInPictureAlt, stringResource(R.string.player_pip), {
+                            context.findActivity()?.let { Pip.enter(it) }
+                        })
+                    }
+                    if (picture) {
+                        Box {
+                            GlassButton(Icons.Outlined.ViewInAr, stringResource(R.string.player_vr), { vrMenuOpen = true }, active = vr)
+                            VrMenu(
+                                expanded = vrMenuOpen,
+                                mode = vrMode,
+                                gyro = vrGyro,
+                                onMode = {
+                                    vrMode = it
+                                    VrModes.set(context, v, it)
+                                    vrMenuOpen = false
+                                },
+                                onGyro = {
+                                    vrGyro = it
+                                    VrModes.setGyro(context, it)
+                                },
+                                onRecenter = {
+                                    vrCamera.recenter()
+                                    vrMenuOpen = false
+                                },
+                                onDismiss = { vrMenuOpen = false },
+                            )
+                        }
+                    }
                     if (isAudio) {
                         Box {
                             GlassButton(
@@ -417,7 +472,7 @@ fun FullPlayer(controller: PlaybackController = Container.playback) {
 
         // 조작 막대가 숨어 있을 때도 분석이 어디까지 됐는지 맨 아래에 가늘게 남긴다.
         AnimatedVisibility(
-            visible = !controlsVisible && analysis != null,
+            visible = !controlsVisible && !inPip && analysis != null,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
@@ -426,7 +481,7 @@ fun FullPlayer(controller: PlaybackController = Container.playback) {
         }
 
         AnimatedVisibility(
-            visible = controlsVisible,
+            visible = controlsVisible && !inPip,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
@@ -484,6 +539,36 @@ fun FullPlayer(controller: PlaybackController = Container.playback) {
 }
 
 /** 잠자기 타이머 메뉴. 음성은 듣다 잠드는 경우가 많아 필수. */
+@Composable
+private fun VrMenu(
+    expanded: Boolean,
+    mode: VrMode,
+    gyro: Boolean,
+    onMode: (VrMode) -> Unit,
+    onGyro: (Boolean) -> Unit,
+    onRecenter: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        VrMode.entries.forEach { m ->
+            DropdownMenuItem(
+                text = { Text(stringResource(m.label), fontWeight = if (m == mode) FontWeight.Bold else FontWeight.Normal) },
+                leadingIcon = { if (m == mode) Icon(Icons.Outlined.Check, null) },
+                onClick = { onMode(m) },
+            )
+        }
+        if (mode != VrMode.OFF) {
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.vr_gyro)) },
+                trailingIcon = { Switch(checked = gyro, onCheckedChange = null) },
+                onClick = { onGyro(!gyro) },
+            )
+            DropdownMenuItem(text = { Text(stringResource(R.string.vr_recenter)) }, onClick = onRecenter)
+        }
+    }
+}
+
 @Composable
 private fun SleepMenu(expanded: Boolean, active: Boolean, onSelect: (Int) -> Unit, onDismiss: () -> Unit) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {

@@ -134,7 +134,9 @@ class ZipIndex private constructor(
                         if (r == 0 && (inflater.needsInput() || inflater.needsDictionary())) break
                         n += r
                     }
-                    if (n == out.size) out else out.copyOf(n)
+                    // 덜 풀린 항목을 조용히 돌려주면 그림이 반쯤 깨져 보인다 — 실패로 알린다.
+                    if (n != out.size) throw IOException("truncated entry")
+                    out
                 } finally {
                     inflater.end()
                 }

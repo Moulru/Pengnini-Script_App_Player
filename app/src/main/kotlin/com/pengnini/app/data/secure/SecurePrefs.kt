@@ -19,8 +19,15 @@ internal fun openSecurePrefs(context: Context, name: String): SharedPreferences 
     )
     return try {
         create()
-    } catch (_: Exception) {
-        context.deleteSharedPreferences(name)
-        create()
+    } catch (e: Exception) {
+        // 키가 없거나 맞지 않아 못 읽는 경우(보안·파일 해석 오류)만 버린다.
+        // 키 저장소가 잠깐 바쁜 것 같은 일시 오류에 지우면 잠금 패턴까지 사라진다 → 한 번 더 열어 본다.
+        if (e is java.security.GeneralSecurityException || e is java.io.IOException) {
+            context.deleteSharedPreferences(name)
+            create()
+        } else {
+            Thread.sleep(200)
+            create()
+        }
     }
 }

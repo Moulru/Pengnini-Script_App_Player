@@ -11,6 +11,7 @@ import com.pengnini.app.ui.theme.Tone
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -188,13 +189,21 @@ fun ComicScreen(
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        // 검색 제안은 목록 위에 덮어 보여 준다 — 목록을 빼 버리면 스크롤 위치를 잃고 다시 불러온다.
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.fillMaxSize()) {
+                when (source) {
+                    ComicSource.LOCAL -> LocalComics(vm, onOpenLocal)
+                    ComicSource.ONLINE -> OnlineComics(vm, onOpenOnline)
+                    ComicSource.SAVED -> SavedComics(vm, onOpenOnline)
+                }
+            }
             if (source != ComicSource.LOCAL && suggestions.isNotEmpty()) {
-                SuggestionList(suggestions, onPick = { vm.acceptSuggestion(it) }, modifier = Modifier.fillMaxSize())
-            } else when (source) {
-                ComicSource.LOCAL -> LocalComics(vm, onOpenLocal)
-                ComicSource.ONLINE -> OnlineComics(vm, onOpenOnline)
-                ComicSource.SAVED -> SavedComics(vm, onOpenOnline)
+                SuggestionList(
+                    suggestions,
+                    onPick = { vm.acceptSuggestion(it) },
+                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+                )
             }
         }
     }

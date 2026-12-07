@@ -1,0 +1,526 @@
+package com.pengnini.app.data.forum
+
+import android.app.Application
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.webkit.CookieManager
+import androidx.documentfile.provider.DocumentFile
+import com.pengnini.app.Container
+import com.pengnini.app.data.online.Online
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
+import okhttp3.Request
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.zip.ZipInputStream
+
+/**
+ * 영상·스크립트 내려받기. 사용자가 고른 폴더(SAF)에 같은 이름으로 저장하고,
+ * 다 받으면 그 폴더를 라이브러리에 넣고(이미 있으면 다시 스캔) 자동 연결되게 한다.
+ * 영상은 한 번에 하나씩 차례로 받고, 끊기면 받은 곳부터 이어받는다.
+ */
+object Downloads {
+    @Serializable
+    data class Task(
+        val id: Long,
+        val topicId: Int,
+        val title: String,
+        val base: String,
+        val url: String,
+        val folder: String,
+        /** 쿠키는 넣지 않는다(요청마다 그 주소의 쿠키만 붙인다). */
+        val headers: Map<String, String> = emptyMap(),
+        val state: State = State.QUEUED,
+        val done: Long = 0,
+        val total: Long = -1,
+        val error: String? = null,
+        val part: String? = null,
+        val fileName: String? = null,
+    )
+
+    @Serializable
+    enum class State { QUEUED, RUNNING, PAUSED, DONE, FAILED }
+
+    enum class Added { QUEUED, EXISTS, ALREADY_QUEUED }
+
+    private lateinit var app: Application
+    private val store by lazy { app.filesDir.resolve("downloads.json") }
+    private val doneStore by lazy { app.filesDir.resolve("downloads_done.txt") }
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    private val _tasks = MutableStateFlow<List<Task>>(emptyList())
+    val tasks: StateFlow<List<Task>> = _tasks
+
+    /** 영상이나 스크립트를 받은 적 있는 글 번호(목록의 '받음' 표시). */
+    private val _doneTopics = MutableStateFlow<Set<Int>>(emptySet())
+    val doneTopics: StateFlow<Set<Int>> = _doneTopics
+
+    /** 일꾼·현재 작업 정보는 이 자물쇠 안에서만 바꾼다(동시에 두 일꾼이 뜨거나 깨움을 놓치지 않게). */
+    private val lock = Any()
+    private var worker: Job? = null
+    private var current: Job? = null
+    @Volatile private var currentId: Long = 0
+    @Volatile private var pausing: Long = 0
+    @Volatile private var removing: Long = 0
+    private val rescans = ConcurrentHashMap<String, Job>()
+    @Volatile private var loaded = false
+
+    /** 파일 쓰기는 한 줄로 — 겹쳐 쓰다 파일이 깨지지 않게. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val io = Dispatchers.IO.limitedParallelism(1)
+
+    /** 요청마다 '그 주소'에 해당하는 웹 화면 쿠키만 붙인다. 다른 서버로 넘어가면 그 서버 것만 붙는다. */
+    private object WebCookies : CookieJar {
+        override fun loadForRequest(url: HttpUrl): List<Cookie> {
+            val raw = runCatching { CookieManager.getInstance().getCookie(url.toString()) }.getOrNull() ?: return emptyList()
+            return raw.split(';').mapNotNull { Cookie.parse(url, it.trim()) }
+        }
+
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) = Unit
+    }
+
+    private val client by lazy {
+        Online.http.newBuilder().cache(null).cookieJar(WebCookies).readTimeout(60, TimeUnit.SECONDS).build()
+    }
+
+    fun init(app: Application) {
+        this.app = app
+    }
+
+    /** 처음 쓸 때 저장된 목록을 읽는다. 앱이 죽어 멈춘 받기는 '일시 정지'로 둔다. */
+    @Synchronized
+    fun load() {
+        if (loaded) return
+        loaded = true
+        val list = runCatching { json.decodeFromString(ListSerializer(Task.serializer()), store.readText()) }.getOrDefault(emptyList())
+        _tasks.value = list.map { t ->
+            val clean = t.copy(headers = t.headers.filterKeys { !it.equals("Cookie", ignoreCase = true) })
+            if (clean.state == State.RUNNING || clean.state == State.QUEUED) clean.copy(state = State.PAUSED) else clean
+        }
+        _doneTopics.value = runCatching { doneStore.readLines().mapNotNull { it.trim().toIntOrNull() }.toSet() }.getOrDefault(emptySet())
+    }
+
+    /** 지금 받는 중이거나 기다리는 것이 있는지(알림 서비스가 내려가도 되는지). */
+    fun active(): Boolean = _tasks.value.any { it.state == State.QUEUED || it.state == State.RUNNING }
+
+    private fun save() {
+        Online.scope.launch(io) {
+            // 쓰는 순간의 최신 목록을 임시 파일에 쓰고 바꿔 끼운다.
+            val text = json.encodeToString(ListSerializer(Task.serializer()), _tasks.value)
+            runCatching {
+                val tmp = store.resolveSibling("downloads.json.tmp")
+                tmp.writeText(text)
+                if (!tmp.renameTo(store)) {
+                    store.writeText(text)
+                    tmp.delete()
+                }
+            }
+        }
+    }
+
+    private fun markDone(topicId: Int) {
+        if (topicId <= 0 || topicId in _doneTopics.value) return
+        _doneTopics.update { it + topicId }
+        Online.scope.launch(io) { runCatching { doneStore.writeText(_doneTopics.value.joinToString("\n")) } }
+    }
+
+    private fun edit(id: Long, f: (Task) -> Task) {
+        _tasks.update { l -> l.map { if (it.id == id) f(it) else it } }
+    }
+
+    // ---- 파일 도우미 ----
+
+    /** 파일 이름에 못 쓰는 글자를 빼고 적당한 길이로. */
+    fun safeName(title: String): String {
+        val s = title.replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), " ")
+            .replace(Regex("\\s+"), " ").trim().trim('.')
+        return s.take(120).trim().ifEmpty { "video" }
+    }
+
+    private fun folderOf(tree: String): DocumentFile? =
+        runCatching { DocumentFile.fromTreeUri(app, Uri.parse(tree)) }.getOrNull()?.takeIf { it.canWrite() }
+
+    /** [base].영상확장자 파일이 이미 있으면 그 이름. 폴더를 훑으므로 IO 스레드에서 부른다. */
+    fun existingVideo(tree: String, base: String): String? {
+        val dir = folderOf(tree) ?: return null
+        return dir.listFiles().firstOrNull { f ->
+            val n = f.name ?: return@firstOrNull false
+            n.startsWith("$base.") && PostParser.extOf(n) in PostParser.VIDEO_EXT && n.length == base.length + 1 + PostParser.extOf(n).length
+        }?.name
+    }
+
+    // ---- 스크립트 ----
+
+    sealed interface ScriptResult {
+        data class Saved(val name: String, val converted: Boolean) : ScriptResult
+        data object Exists : ScriptResult
+        data object NoFolder : ScriptResult
+        data object Invalid : ScriptResult
+        data class Failed(val error: String) : ScriptResult
+    }
+
+    private const val MAX_SCRIPT_BYTES = 30 * 1024 * 1024
+
+    /**
+     * 스크립트를 [base] 이름의 스크립트 파일로 저장한다. [files]를 차례로 시도해 처음 유효한 것을 쓴다
+     * (압축 파일이면 안의 스크립트들 가운데 고른다).
+     */
+    suspend fun saveScript(topicId: Int, base: String, files: List<Forum.FileLink>, tree: String, overwrite: Boolean): ScriptResult =
+        withContext(Dispatchers.IO) {
+            val dir = folderOf(tree) ?: return@withContext ScriptResult.NoFolder
+            val name = "$base.funscript"
+            val existing = dir.findFile(name)
+            if (existing != null && !overwrite) return@withContext ScriptResult.Exists
+            var lastError: String? = null
+            for (f in files) {
+                val bytes = try {
+                    fetch(f.url)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastError = e.message ?: e.javaClass.simpleName
+                    continue
+                }
+                val picked = if (PostParser.extOf(f.name) == "zip" || PostParser.extOf(PostParser.fileName(f.url)) == "zip") {
+                    runCatching { fromZip(bytes) }.getOrNull()
+                } else {
+                    ScriptPick.normalize(bytes)
+                } ?: continue
+                existing?.delete()
+                val doc = dir.createFile("application/octet-stream", name) ?: return@withContext ScriptResult.Failed("create")
+                app.contentResolver.openOutputStream(doc.uri, "wt")?.use { it.write(picked.bytes) }
+                    ?: return@withContext ScriptResult.Failed("write")
+                markDone(topicId)
+                scheduleRescan(tree)
+                return@withContext ScriptResult.Saved(doc.name ?: name, picked.converted)
+            }
+            if (lastError != null) ScriptResult.Failed(lastError) else ScriptResult.Invalid
+        }
+
+    private fun fetch(url: String): ByteArray {
+        val req = Request.Builder().url(url).build()
+        client.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            val body = r.body ?: throw IOException("empty")
+            return body.byteStream().use { readCapped(it, MAX_SCRIPT_BYTES) }
+        }
+    }
+
+    /** 최대 [limit]바이트까지만 읽는다(넘으면 오류). 압축 폭탄·거대 파일 방지. */
+    private fun readCapped(input: InputStream, limit: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            out.write(buf, 0, n)
+            if (out.size() > limit) throw IOException("too large")
+        }
+        return out.toByteArray()
+    }
+
+    private fun fromZip(bytes: ByteArray): ScriptPick.Result? {
+        val entries = mutableListOf<Pair<String, ByteArray>>()
+        var total = 0L
+        ZipInputStream(bytes.inputStream()).use { z ->
+            while (true) {
+                val e = z.nextEntry ?: break
+                if (!e.isDirectory && e.name.lowercase().endsWith(".funscript")) {
+                    val data = readCapped(z, MAX_SCRIPT_BYTES)
+                    total += data.size
+                    if (total > 2L * MAX_SCRIPT_BYTES) throw IOException("too large")
+                    entries += e.name.substringAfterLast('/') to data
+                }
+            }
+        }
+        val order = ScriptPick.rank(entries.map { Forum.FileLink(it.first, it.first) })
+        for (f in order) {
+            val data = entries.first { it.first == f.name }.second
+            ScriptPick.normalize(data)?.let { return it }
+        }
+        return null
+    }
+
+    // ---- 영상 ----
+
+    /**
+     * 영상 받기를 줄에 세운다. 같은 이름 파일이 이미 있으면 [overwrite] 없이는 넣지 않는다.
+     * 폴더를 훑으므로 IO 스레드에서 부른다.
+     */
+    fun enqueue(topicId: Int, title: String, base: String, url: String, tree: String, headers: Map<String, String>, overwrite: Boolean): Added {
+        load()
+        val same = _tasks.value.filter { it.base == base && it.folder == tree }
+        if (same.any { it.state == State.QUEUED || it.state == State.RUNNING }) return Added.ALREADY_QUEUED
+        // 같은 주소로 멈춘 받기가 있으면 새로 시작하지 않고 이어받는다.
+        same.firstOrNull { it.url == url && (it.state == State.PAUSED || it.state == State.FAILED) && it.part != null }?.let {
+            resume(it.id)
+            return Added.QUEUED
+        }
+        if (!overwrite && existingVideo(tree, base) != null) return Added.EXISTS
+        val t = Task(
+            id = System.currentTimeMillis(),
+            topicId = topicId,
+            title = title,
+            base = base,
+            url = url,
+            folder = tree,
+            headers = headers.filterKeys { !it.equals("Cookie", ignoreCase = true) },
+        )
+        // 같은 이름의 예전 항목은 조각 파일까지 지우고 바꾼다.
+        same.forEach { dropPart(it) }
+        _tasks.update { listOf(t) + it.filterNot { o -> o.base == base && o.folder == tree } }
+        save()
+        kick()
+        return Added.QUEUED
+    }
+
+    fun resume(id: Long) {
+        edit(id) { if (it.state == State.PAUSED || it.state == State.FAILED) it.copy(state = State.QUEUED, error = null) else it }
+        save()
+        kick()
+    }
+
+    fun pause(id: Long) {
+        synchronized(lock) {
+            if (id == currentId) {
+                pausing = id
+                current?.cancel()
+                return
+            }
+        }
+        edit(id) { if (it.state == State.QUEUED) it.copy(state = State.PAUSED) else it }
+        save()
+    }
+
+    /** 목록에서 지운다. 다 받지 못한 조각 파일도 지운다(다 받은 파일은 그대로). */
+    fun remove(id: Long) {
+        synchronized(lock) {
+            if (id == currentId) {
+                removing = id
+                current?.cancel()
+                return
+            }
+        }
+        val t = _tasks.value.firstOrNull { it.id == id } ?: return
+        _tasks.update { l -> l.filterNot { it.id == id } }
+        save()
+        dropPart(t)
+    }
+
+    fun clearFinished() {
+        _tasks.update { l -> l.filterNot { it.state == State.DONE } }
+        save()
+    }
+
+    fun pauseAll() {
+        _tasks.update { l -> l.map { if (it.state == State.QUEUED) it.copy(state = State.PAUSED) else it } }
+        val running = currentId
+        if (running != 0L) pause(running)
+        save()
+    }
+
+    /** 조각 파일 지우기(저장소 작업이라 IO 스레드에서). */
+    private fun dropPart(t: Task) {
+        val p = t.part ?: return
+        Online.scope.launch { runCatching { DocumentsContract.deleteDocument(app.contentResolver, Uri.parse(p)) } }
+    }
+
+    private fun kick() {
+        synchronized(lock) {
+            if (worker != null) return
+            worker = Online.scope.launch {
+                DownloadService.start(app)
+                while (true) {
+                    // 할 일이 없음을 확인하고 일꾼을 비우는 것까지 한 번에 — 그 사이 들어온 일을 놓치지 않게.
+                    val next = synchronized(lock) {
+                        _tasks.value.lastOrNull { it.state == State.QUEUED }.also { n ->
+                            if (n == null) worker = null else currentId = n.id
+                        }
+                    } ?: break
+                    val job = launch { run(next.id) }
+                    synchronized(lock) { current = job }
+                    job.join()
+                    synchronized(lock) {
+                        current = null
+                        currentId = 0
+                    }
+                }
+                DownloadService.stop(app)
+            }
+        }
+    }
+
+    private suspend fun run(id: Long) {
+        // 고른 뒤 사이에 멈춤·지우기가 눌렸으면 시작하지 않는다.
+        var claimed: Task? = null
+        _tasks.update { l ->
+            l.map {
+                if (it.id == id && it.state == State.QUEUED) it.copy(state = State.RUNNING, error = null).also { c -> claimed = c } else it
+            }
+        }
+        var t = claimed ?: return
+        save()
+        try {
+            // 고르는 순간과 작업이 등록되는 순간 사이에 눌린 멈춤·지우기.
+            if (id == pausing || id == removing) throw CancellationException("stopped")
+            val dir = folderOf(t.folder) ?: throw IOException("folder")
+            // 조각 파일(.part)에 받다가 다 받으면 이름을 바꾼다 — 받는 중인 파일이 라이브러리에 잡히지 않게.
+            var part = t.part?.let { DocumentFile.fromSingleUri(app, Uri.parse(it)) }?.takeIf { it.exists() }
+            var have = part?.length() ?: 0L
+            if (part == null) {
+                part = withContext(Dispatchers.IO) { dir.createFile("application/octet-stream", "${t.base}.part") } ?: throw IOException("create")
+                have = 0L
+                t = t.copy(part = part.uri.toString(), done = 0)
+                edit(t.id) { it.copy(part = t.part, done = 0) }
+                save()
+            }
+            val rb = Request.Builder().url(t.url)
+            t.headers.forEach { (k, v) -> rb.header(k, v) }
+            if (have > 0) rb.header("Range", "bytes=$have-")
+            val call = client.newCall(rb.build())
+            coroutineScope {
+                // 멈춤·지우기(취소)가 오면 바로 연결을 끊어, 막혀 있던 읽기가 곧장 빠져나오게 한다.
+                val watcher = launch {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        call.cancel()
+                    }
+                }
+                try {
+                    withContext(Dispatchers.IO) {
+                        call.execute().use { r ->
+                            if (r.code == 416 && have > 0) return@use // 이미 끝까지 받았다
+                            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                            val type = r.header("Content-Type").orEmpty().lowercase()
+                            if (type.startsWith("text/html") || type.startsWith("application/json")) throw NotVideo()
+                            val append = r.code == 206 && have > 0
+                            if (!append) have = 0
+                            val len = r.body?.contentLength() ?: -1
+                            val total = if (len > 0) have + len else -1
+                            val ext = extFrom(t.url, r.header("Content-Disposition"), type)
+                            t = t.copy(total = total, fileName = "${t.base}.$ext")
+                            val fileName = t.fileName
+                            edit(t.id) { it.copy(total = total, done = have, fileName = fileName) }
+                            app.contentResolver.openOutputStream(part.uri, if (append) "wa" else "wt")!!.use { out ->
+                                r.body!!.byteStream().use { input ->
+                                    val buf = ByteArray(256 * 1024)
+                                    var last = 0L
+                                    var done = have
+                                    while (true) {
+                                        coroutineContext.ensureActive()
+                                        val n = input.read(buf)
+                                        if (n < 0) break
+                                        out.write(buf, 0, n)
+                                        done += n
+                                        val now = System.currentTimeMillis()
+                                        if (now - last > 500) {
+                                            last = now
+                                            val d = done
+                                            edit(t.id) { it.copy(done = d) }
+                                            DownloadService.progress(app, t.title, d, total, queued())
+                                        }
+                                    }
+                                    edit(t.id) { it.copy(done = done) }
+                                }
+                            }
+                        }
+                    }
+                } finally {
+                    watcher.cancel()
+                }
+            }
+            // 이름 정리: 같은 이름이 있으면(덮어쓰기) 지우고 바꾼다.
+            val finalName = t.fileName ?: "${t.base}.mp4"
+            withContext(Dispatchers.IO) {
+                dir.findFile(finalName)?.takeIf { it.uri.toString() != part.uri.toString() }?.delete()
+                val renamed = runCatching { DocumentsContract.renameDocument(app.contentResolver, part.uri, finalName) }.getOrNull()
+                    ?: if (part.renameTo(finalName)) part.uri else null
+                if (renamed == null) throw IOException("rename")
+            }
+            edit(t.id) { it.copy(state = State.DONE, part = null, error = null) }
+            markDone(t.topicId)
+            save()
+            scheduleRescan(t.folder)
+        } catch (e: Exception) {
+            val cancelled = e is CancellationException || !currentCoroutineContext().isActive || id == pausing || id == removing
+            if (!cancelled) {
+                fail(id, e)
+                return
+            }
+            if (id == removing) {
+                removing = 0
+                _tasks.value.firstOrNull { it.id == id }?.let { dropPart(it) }
+                _tasks.update { l -> l.filterNot { it.id == id } }
+            } else {
+                if (id == pausing) pausing = 0
+                edit(id) { it.copy(state = State.PAUSED) }
+            }
+            save()
+        }
+    }
+
+    private fun fail(id: Long, e: Exception) {
+        if (e is NotVideo) {
+            _tasks.value.firstOrNull { it.id == id }?.let { dropPart(it) }
+            edit(id) { it.copy(state = State.FAILED, error = ERR_NOT_VIDEO, part = null, done = 0) }
+        } else {
+            edit(id) { it.copy(state = State.FAILED, error = e.message ?: e.javaClass.simpleName) }
+        }
+        save()
+    }
+
+    const val ERR_NOT_VIDEO = "not_video"
+
+    private class NotVideo : IOException("not video")
+
+    private fun queued() = _tasks.value.count { it.state == State.QUEUED }
+
+    private fun extFrom(url: String, disposition: String?, type: String): String {
+        disposition?.let { d ->
+            Regex("""filename\*?=(?:UTF-8'')?"?([^";]+)""", RegexOption.IGNORE_CASE).find(d)?.groupValues?.get(1)?.let {
+                val e = PostParser.extOf(Uri.decode(it))
+                if (e in PostParser.VIDEO_EXT) return e
+            }
+        }
+        PostParser.extOf(PostParser.fileName(url)).takeIf { it in PostParser.VIDEO_EXT }?.let { return it }
+        return when {
+            "webm" in type -> "webm"
+            "matroska" in type -> "mkv"
+            "quicktime" in type -> "mov"
+            "x-msvideo" in type -> "avi"
+            else -> "mp4"
+        }
+    }
+
+    /** 받은 폴더를 라이브러리에 넣는다(이미 있으면 다시 스캔). 같은 폴더가 잇따라 끝나면 한 번만. */
+    private fun scheduleRescan(tree: String) {
+        rescans.remove(tree)?.cancel()
+        rescans[tree] = Online.scope.launch {
+            delay(1500)
+            runCatching { Container.libraryRepo.addDownloadFolder(Uri.parse(tree)) }
+        }
+    }
+}

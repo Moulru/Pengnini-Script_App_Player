@@ -4,6 +4,7 @@ import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFact
 import com.pengnini.app.data.secure.HandyKeyStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -62,11 +63,20 @@ class HandyRepository(private val keyStore: HandyKeyStore) {
     @Volatile private var cachedOffsetAt: Long = 0L
     @Volatile private var lastUpload: Pair<String, String>? = null  // sha256 → url
 
+    /** runCatching과 같지만 취소는 삼키지 않는다(취소된 준비가 뒤늦게 오류를 띄우지 않게). */
+    private inline fun <T> catching(block: () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Result.failure(e)
+    }
+
     fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it.toInt() and 0xFF) }
 
-    suspend fun fetchStatus(): Result<HandyStatus> = runCatching {
+    suspend fun fetchStatus(): Result<HandyStatus> = catching {
         val connected = api.getConnected().connected
         // 배터리가 없는(유선) 모델은 값이 없거나 0으로 온다 — 0%로 잘못 보이지 않게 없는 것으로 본다.
         val battery = runCatching { api.getBattery().level }.getOrNull()?.takeIf { it > 0 }
@@ -94,7 +104,7 @@ class HandyRepository(private val keyStore: HandyKeyStore) {
         return true
     }
 
-    suspend fun uploadScript(name: String, bytes: ByteArray, sha256: String): Result<String> = runCatching {
+    suspend fun uploadScript(name: String, bytes: ByteArray, sha256: String): Result<String> = catching {
         // 같은 스크립트를 이 세션에서 이미 업로드했으면 재업로드 생략
         lastUpload?.let { (sha, url) -> if (sha == sha256) return Result.success(url) }
         val mediaType = "application/json".toMediaType()
@@ -114,7 +124,7 @@ class HandyRepository(private val keyStore: HandyKeyStore) {
         if (!isSuccessful) error("HTTP ${code()}")
     }
 
-    suspend fun setupHssp(url: String, sha256: String? = null): Result<Unit> = runCatching {
+    suspend fun setupHssp(url: String, sha256: String? = null): Result<Unit> = catching {
         // 동기 모드(HSSP) 전환 실패를 무시하면 스크립트가 동작하지 않으므로 응답 검사.
         api.setMode(ModeBody(1)).orThrow()
         // sha256 전달 시 디바이스 캐시에 있으면 재다운로드 생략
@@ -126,41 +136,50 @@ class HandyRepository(private val keyStore: HandyKeyStore) {
         if (lastUpload?.second == url) lastUpload = null
     }
 
-    suspend fun play(estimatedServerTime: Long, startTimeMs: Long): Result<Unit> = runCatching {
+    suspend fun play(estimatedServerTime: Long, startTimeMs: Long): Result<Unit> = catching {
         api.hsspPlay(HsspPlayBody(estimatedServerTime, startTimeMs)).orThrow()
         Unit
     }
 
-    suspend fun stop(): Result<Unit> = runCatching {
+    suspend fun stop(): Result<Unit> = catching {
         api.hsspStop().orThrow()
         Unit
     }
 
-    suspend fun setStrokeRange(min: Int, max: Int): Result<Unit> = runCatching {
+    suspend fun setStrokeRange(min: Int, max: Int): Result<Unit> = catching {
         api.setSlide(SlideBody(min, max)).orThrow()
         Unit
     }
 
-    suspend fun syncOffset(samples: Int = 12): Long {
+    /** 서버 시각 오프셋. 한 번도 못 재면 null(0으로 두면 어긋난 채 '준비됨'이 된다). */
+    suspend fun syncOffset(samples: Int = 12): Long? {
         // 서버 클럭 오차는 몇 분간 안정적 → 세션 내 재측정 생략(영상마다 10회 왕복 제거)
         val now = System.currentTimeMillis()
         cachedServerOffset?.let { if (now - cachedOffsetAt < offsetTtlMs) return it }
-        val sampled = withContext(Dispatchers.IO) {
-            val offsets = mutableListOf<Long>()
-            repeat(samples) {
-                try {
-                    val tSend = System.currentTimeMillis()
-                    val serverTime = api.getServerTime().serverTime
-                    val tRecv = System.currentTimeMillis()
-                    val rtt = tRecv - tSend
-                    val estimated = serverTime + rtt / 2
-                    offsets += estimated - tRecv
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // skip failed sample
+        val offsets = mutableListOf<Long>()
+        // 전체 시간 한도 — 응답이 느리면 몇 분씩 붙잡히지 않게, 잰 만큼만 쓴다.
+        withTimeoutOrNull(OFFSET_BUDGET_MS) {
+            withContext(Dispatchers.IO) {
+                var failures = 0
+                for (i in 0 until samples) {
+                    // 연달아 실패하면 더 해 봐야 소용없다.
+                    if (failures >= 3 && offsets.isEmpty()) break
+                    try {
+                        val tSend = System.currentTimeMillis()
+                        val serverTime = api.getServerTime().serverTime
+                        val tRecv = System.currentTimeMillis()
+                        val rtt = tRecv - tSend
+                        val estimated = serverTime + rtt / 2
+                        synchronized(offsets) { offsets += estimated - tRecv }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        failures++
+                    }
                 }
             }
+        }
+        val sampled = synchronized(offsets) {
             if (offsets.isEmpty()) {
                 null
             } else {
@@ -175,8 +194,12 @@ class HandyRepository(private val keyStore: HandyKeyStore) {
             cachedOffsetAt = now
             sampled
         } else {
-            0L
+            null
         }
+    }
+
+    private companion object {
+        const val OFFSET_BUDGET_MS = 8_000L
     }
 }
 

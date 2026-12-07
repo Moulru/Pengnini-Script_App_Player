@@ -56,6 +56,9 @@ object Online {
             .cache(Cache(app.cacheDir.resolve("http"), 12L * 1024 * 1024))
             .addInterceptor(ResilienceInterceptor())
             .addInterceptor(headerInterceptor)
+            // 온라인 영상 게시판: 그 주소에만 앱 안 웹 화면의 로그인 쿠키·UA를 붙인다.
+            .addInterceptor(com.pengnini.app.data.forum.Forum.headers)
+            .cookieJar(com.pengnini.app.data.forum.Forum.Cookies)
             .build()
     }
 

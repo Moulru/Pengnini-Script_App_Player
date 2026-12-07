@@ -5,12 +5,18 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.content.BroadcastReceiver
+import android.content.res.Configuration
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
+import com.pengnini.app.ui.player.Pip
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import com.pengnini.app.playback.Presentation
 import com.pengnini.app.ui.PengniniApp
 import com.pengnini.app.ui.lock.RestoredLockGate
@@ -42,12 +48,48 @@ class MainActivity : ComponentActivity() {
         ) {
             notiPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        watchPip()
         // 시스템이 정리한 앱을 되살리면 보던 화면이 바로 복원되어 시작 화면의 잠금 확인을 건너뛴다.
         val restored = savedInstanceState != null
         setContent {
             PengniniTheme {
                 if (restored && !AppLock.passed) RestoredLockGate() else PengniniApp()
             }
+        }
+    }
+
+    @Volatile private var pipAuto = true
+    private var pipReceiver: BroadcastReceiver? = null
+
+    /** 재생 상태가 바뀔 때마다 작은 창 설정(비율·버튼·홈 이동 시 자동 진입)을 맞춘다. */
+    private fun watchPip() {
+        if (!Pip.supported(this)) return
+        val c = Container.playback
+        lifecycleScope.launch {
+            combine(c.presentation, c.current, c.playIntent, Container.prefs.pipAuto) { _, _, _, auto -> auto }
+                .collect { auto ->
+                    pipAuto = auto
+                    Pip.update(this@MainActivity, autoEnter = auto && Pip.eligible())
+                }
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // 12 미만은 자동 진입 설정이 없어 홈으로 나가는 순간 직접 들어간다.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && pipAuto && Pip.eligible()) Pip.enter(this)
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        Pip.active.value = isInPictureInPictureMode
+        if (isInPictureInPictureMode) {
+            if (pipReceiver == null) pipReceiver = Pip.receiver().also { Pip.register(this, it) }
+        } else {
+            pipReceiver?.let { runCatching { unregisterReceiver(it) } }
+            pipReceiver = null
+            // 버튼으로 들어갈 때 자동 진입을 끈 설정으로 덮어썼으니, 나오면 원래대로 되돌린다.
+            Pip.update(this, autoEnter = pipAuto && Pip.eligible())
         }
     }
 
@@ -64,6 +106,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        pipReceiver?.let { runCatching { unregisterReceiver(it) } }
+        pipReceiver = null
         // 앱을 완전히 닫으면(최근 앱에서 밀기 등) 재생과 기기도 함께 멈춘다.
         if (isFinishing) Container.playback.close()
     }

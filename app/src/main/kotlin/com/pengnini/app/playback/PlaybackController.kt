@@ -14,7 +14,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -191,6 +190,8 @@ class PlaybackController(
     private var subtitleAutoOn = false
     /** 자막 때문에 재생이 실패해 자막을 빼고 다시 시도한 영상. */
     private var subtitleDroppedFor: String? = null
+    /** 선명하게 보정을 켠 채 시작했는지(보정 처리 실패 시 한 번 끄고 다시 열려고). */
+    private var effectsOn = false
 
     init {
         sync.onReady = { _player.value?.let { if (it.isPlaying) sync.onPlay(it.currentPosition) } }
@@ -346,13 +347,18 @@ class PlaybackController(
 
         val builder = ExoPlayer.Builder(app)
             .setMediaSourceFactory(DefaultMediaSourceFactory(RoutingDataSource.Factory(app, smb)))
-        if (!hwAccel) builder.setRenderersFactory(softwareRenderersFactory(app))
+        val voice = list[idx].kind == MediaKind.AUDIO
+        val renderers = if (hwAccel) DefaultRenderersFactory(app) else softwareRenderersFactory(app)
+        // 음성은 원음 그대로: 24비트 이상을 16비트로 깎지 않는다. 이때 배속은 시스템 오디오가 맡는다.
+        if (voice) renderers.setEnableAudioFloatOutput(true).setEnableAudioTrackPlaybackParams(true)
+        builder.setRenderersFactory(renderers)
         // 화면이 꺼져도(음성 백그라운드) 스트리밍이 멈추지 않게, 통화·다른 앱 소리에는 양보하게.
         builder.setWakeMode(if (list.any { SmbManager.isSmb(ZipUri.archive(it.uri)) }) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
         builder.setAudioAttributes(
             androidx.media3.common.AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
-                .setContentType(if (list[idx].kind == MediaKind.AUDIO) C.AUDIO_CONTENT_TYPE_SPEECH else C.AUDIO_CONTENT_TYPE_MOVIE)
+                // 음성을 '대화'로 알리면 기기 음향 보정이 음성용으로 바뀌어 저음·고음이 깎일 수 있다.
+                .setContentType(if (voice) C.AUDIO_CONTENT_TYPE_MUSIC else C.AUDIO_CONTENT_TYPE_MOVIE)
                 .build(),
             true,
         )
@@ -360,7 +366,9 @@ class PlaybackController(
         val p = builder.build()
         // 실험실: 선명하게 보정. GL 파이프라인 초기화는 기기에 따라 실패할 수 있어,
         // 실패해도 보정만 빠지고 재생은 그대로 이어지게 감싼다.
-        if (sharpen != null) runCatching { p.setVideoEffects(listOf(SharpenEffect(sharpen.shader, sharpen.strength))) }
+        // 실제 GL 초기화는 재생이 시작될 때라 여기서 못 잡는 실패는 onPlayerError에서 보정을 끄고 다시 연다.
+        effectsOn = sharpen != null &&
+            runCatching { p.setVideoEffects(listOf(SharpenEffect(sharpen.shader, sharpen.strength))) }.isSuccess
         p.setMediaItems(list.map { buildMediaItem(it, subtitleAuto) }, idx, list[idx].startMs)
         p.playbackParameters = PlaybackParameters(speed)
         p.addListener(listener)
@@ -420,6 +428,9 @@ class PlaybackController(
             _index.value = i
             _current.value = list[i]
             mediaInfoSaved = false
+            // A-B 구간은 이전 트랙의 시간이라 새 트랙에서는 지운다.
+            _abA.value = null
+            _abB.value = null
             onItemChanged(list[i])
         }
 
@@ -434,6 +445,7 @@ class PlaybackController(
             if (playbackState == Player.STATE_READY && !mediaInfoSaved && cur.durationMs <= 0L) {
                 mediaInfoSaved = true
                 val d = p.duration.takeIf { it > 0 } ?: return
+                sync.updateDuration(cur.uri, d)
                 val updated = cur.copy(durationMs = d, width = p.videoSize.width, height = p.videoSize.height)
                 _current.value = updated
                 _items.value = _items.value.toMutableList().also { l -> if (_index.value in l.indices) l[_index.value] = updated }
@@ -446,9 +458,17 @@ class PlaybackController(
         override fun onPlayerError(error: PlaybackException) {
             val p = _player.value
             val cur = _current.value
+            // 선명하게 보정의 화면 처리가 이 기기에서 안 되면 보정만 빼고 이어서 재생한다.
+            if (p != null && effectsOn && error.errorCode in VIDEO_EFFECT_ERRORS) {
+                effectsOn = false
+                runCatching { p.setVideoEffects(emptyList()) }
+                p.prepare()
+                return
+            }
             // 자막 파일이 없거나 깨졌어도 영상은 볼 수 있게, 한 번은 자막을 빼고 다시 연다.
+            // 파일 읽기·해석 오류일 때만 — 디코더·출력 오류까지 자막 탓으로 돌리면 자막만 사라진다.
             if (p != null && cur != null && cur.subtitleUri != null &&
-                subtitleAutoOn && subtitleDroppedFor != cur.uri
+                subtitleAutoOn && subtitleDroppedFor != cur.uri && error.errorCode in 2000..3999
             ) {
                 subtitleDroppedFor = cur.uri
                 val i = p.currentMediaItemIndex
@@ -804,6 +824,11 @@ class PlaybackController(
     }
 
     companion object {
+        private val VIDEO_EFFECT_ERRORS = setOf(
+            PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED,
+            PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED,
+        )
+
         /** 백그라운드에서 멈춘 뒤 알림을 유지하는 시간(다시 재생할 수 있게 잠깐 남긴다). */
         private const val SERVICE_LINGER_MS = 60_000L
 
@@ -811,7 +836,7 @@ class PlaybackController(
          * 하드웨어 가속을 끈 경우에 쓸 렌더러 팩토리 — 소프트웨어 디코더를 우선한다.
          * 해당 코덱에 소프트웨어 디코더가 아예 없으면 원래 목록으로 되돌려 재생 실패를 막는다.
          */
-        private fun softwareRenderersFactory(context: Context): RenderersFactory =
+        private fun softwareRenderersFactory(context: Context): DefaultRenderersFactory =
             DefaultRenderersFactory(context)
                 .setEnableDecoderFallback(true)
                 .setMediaCodecSelector(

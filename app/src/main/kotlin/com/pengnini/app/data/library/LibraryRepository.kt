@@ -30,6 +30,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -156,8 +157,21 @@ class LibraryRepository(
     private val flushJobs = ConcurrentHashMap<String, Job>()
     private val sidecarLock = Mutex()
 
-    /** 스캔하는 사이 사용자가 지운 영상 — 스캔 결과에 남아 있어도 다시 넣지 않는다. */
-    private val recentlyDeleted: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /**
+     * 스캔하는 사이 사용자가 지운 영상(지운 시각) — 스캔 결과에 남아 있어도 다시 넣지 않는다.
+     * 여러 스캔이 겹칠 수 있어 스캔 시작 때 비우지 않고, 오래된 것만 덜어 낸다.
+     */
+    private val recentlyDeleted = ConcurrentHashMap<String, Long>()
+
+    /**
+     * 스캔 결과 쓰기·폴더 제거를 한 줄로 세운다. 느린 폴더 읽기는 밖에서 하고,
+     * '아직 등록돼 있나' 확인부터 쓰기까지는 이 안에서 — 제거와 겹쳐 고아 행이 생기거나
+     * 두 스캔이 같은 파일을 서로 못 보고 둘 다 넣는 일이 없게.
+     */
+    private val writeLock = Mutex()
+
+    /** 읽지 못해 결과가 비었을 때(권한 해제·연결 끊김). 화면은 '스캔 실패'로 알린다. */
+    class ScanFailed : java.io.IOException("scan failed")
 
     /** 폴더를 등록하고 스캔한다. 반환값은 찾은 영상 수. */
     suspend fun addFolder(
@@ -180,6 +194,31 @@ class LibraryRepository(
         }.getOrNull()
         folderDao.insert(FolderEntity(uri.toString(), displayName))
         return scanFolder(uri.toString(), matchScripts, multiExt, onProgress)
+    }
+
+    /**
+     * 온라인 받기 폴더를 라이브러리에 반영한다. 이미 등록한 폴더(또는 그 하위)면 그 등록 폴더를 다시 스캔하고,
+     * 아니면 새로 등록한다(상위·하위가 따로 등록돼 중복되지 않게).
+     */
+    suspend fun addDownloadFolder(uri: Uri): Int {
+        val s = uri.toString()
+        val prefs = com.pengnini.app.Container.prefs
+        val match = prefs.scriptAutoMatch.first()
+        val multi = prefs.scriptMultiExt.first()
+        val root = folderDao.getAll().firstOrNull { containsTree(it.uri, s) }
+        return if (root != null) scanFolder(root.uri, match, multi) else addFolder(uri, match, multi)
+    }
+
+    /** [child] 트리가 등록 폴더 [root]와 같거나 그 안에 있는지. */
+    private fun containsTree(root: String, child: String): Boolean {
+        if (SmbManager.isSmb(root) || SmbManager.isSmb(child)) return false
+        val r = Uri.parse(root)
+        val c = Uri.parse(child)
+        if (r.authority != c.authority) return false
+        val rid = runCatching { android.provider.DocumentsContract.getTreeDocumentId(r) }.getOrNull() ?: return false
+        val cid = runCatching { android.provider.DocumentsContract.getTreeDocumentId(c) }.getOrNull() ?: return false
+        if (cid == rid) return true
+        return if (rid.endsWith(":")) cid.startsWith(rid) else cid.startsWith(rid.trimEnd('/') + "/")
     }
 
     private suspend fun findRegistered(uriStr: String): FolderEntity? {
@@ -216,7 +255,9 @@ class LibraryRepository(
         return scanFolder(folderUri, matchScripts, multiExt, onProgress)
     }
 
-    suspend fun removeFolder(uriStr: String) {
+    suspend fun removeFolder(uriStr: String) = writeLock.withLock { removeFolderLocked(uriStr) }
+
+    private suspend fun removeFolderLocked(uriStr: String) {
         voiceFolderDao.deleteByRoot(uriStr)
         deleteOtherMedia(uriStr)
         if (SmbManager.isSmb(uriStr)) {
@@ -237,11 +278,15 @@ class LibraryRepository(
             }
             return
         }
-        runCatching {
-            context.contentResolver.releasePersistableUriPermission(
-                Uri.parse(uriStr),
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-            )
+        // 온라인 받기 폴더로도 쓰는 곳이면 권한은 남긴다(풀면 이후 받기가 모두 실패).
+        val forumFolder = runCatching { com.pengnini.app.Container.prefs.forumFolder.first() }.getOrDefault("")
+        if (forumFolder != uriStr) {
+            runCatching {
+                context.contentResolver.releasePersistableUriPermission(
+                    Uri.parse(uriStr),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
         }
         folderDao.delete(uriStr)
         videoDao.deleteByFolder(uriStr)
@@ -277,7 +322,8 @@ class LibraryRepository(
         multiExt: Boolean,
         onProgress: (Int) -> Unit,
     ): Int {
-        recentlyDeleted.clear()
+        // 이 스캔이 읽기 시작한 뒤에 지운 것만 막는다(그 전에 지운 건 읽기 결과에 이미 없다).
+        val startedAt = System.currentTimeMillis()
         val rootName = folderDao.getAll().firstOrNull { it.uri == uriStr }?.displayName
             ?: shortFolderName(uriStr)
         val voiceDirs = voiceFolderDao.getAll().mapTo(HashSet()) { it.identity }
@@ -289,10 +335,20 @@ class LibraryRepository(
         } else {
             scanner.scan(Uri.parse(uriStr), rootName, matchScripts, multiExt, voiceDirs, knownComics, onProgress)
         }
+        // 하나도 못 읽었으면(권한 해제·네트워크 끊김) 기존 목록을 건드리지 않고 실패로 알린다
+        // ('방금 스캔함, 비어 있음'으로 보이면 권한을 다시 줘야 한다는 걸 알 수 없다).
+        if (result.isEmpty && !result.complete) throw ScanFailed()
         // 결과가 비어도 "언제 확인했는지"는 남겨야 폴더 목록이 계속 '스캔 안 함'으로 보이지 않는다.
         folderDao.setLastScannedAt(uriStr, System.currentTimeMillis())
-        // 하나도 못 읽었으면(권한 해제·네트워크 끊김) 기존 목록을 건드리지 않는다.
-        if (result.isEmpty && !result.complete) return 0
+        return writeLock.withLock {
+            applyScan(uriStr, result, startedAt).also {
+                // 겹쳐 도는 다른 스캔이 아직 쓸 수 있으니 바로 지우지 않고 오래된 것만 덜어 낸다.
+                recentlyDeleted.entries.removeIf { e -> e.value < startedAt - 3_600_000L }
+            }
+        }
+    }
+
+    private suspend fun applyScan(uriStr: String, result: MediaScanner.ScanResult, startedAt: Long): Int {
         // 스캔하는 동안 폴더가 제거됐으면 아무것도 쓰지 않는다(지울 수 없는 고아 행 방지).
         if (folderDao.getAll().none { it.uri == uriStr }) return 0
         val otherCount = applyOtherMedia(uriStr, result)
@@ -329,7 +385,7 @@ class LibraryRepository(
             val keptUris = items.mapTo(HashSet()) { it.uri }
             val voiceUris = result.tracks.filter { it.isVideo }.mapTo(HashSet()) { it.uri }
             val stale = existing.keys.filter { (result.complete && it !in keptUris) || it in voiceUris }
-            val merged = items.filter { it.uri !in recentlyDeleted }.map { fresh ->
+            val merged = items.filter { (recentlyDeleted[it.uri] ?: Long.MIN_VALUE) < startedAt }.map { fresh ->
                 // 기존 행이 있으면 addedAt(정렬 기준)을 보존
                 val prior = existing[fresh.uri]
                 // 크기가 달라졌으면 같은 이름의 다른 파일이다 — 길이·해상도·썸네일을 다시 구한다.
@@ -467,7 +523,12 @@ class LibraryRepository(
         folderDao.getAll().forEach { folder ->
             // 진행률은 폴더별 개수가 아니라 전체 누적으로 보여준다.
             val base = total
-            total += scanFolder(folder.uri, matchScripts, multiExt) { onProgress(base + it) }
+            // 한 폴더를 못 읽어도(권한 해제 등) 나머지는 계속 스캔한다.
+            total += try {
+                scanFolder(folder.uri, matchScripts, multiExt) { onProgress(base + it) }
+            } catch (_: ScanFailed) {
+                0
+            }
         }
         return total
     }
@@ -557,7 +618,7 @@ class LibraryRepository(
      */
     suspend fun deleteVideo(uri: String): Boolean {
         val video = videoDao.get(uri)
-        recentlyDeleted.add(uri)
+        recentlyDeleted[uri] = System.currentTimeMillis()
         val deleted = withContext(Dispatchers.IO) {
             runCatching {
                 DocumentFile.fromSingleUri(context, Uri.parse(uri))?.delete() ?: false
