@@ -15,6 +15,11 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.composed
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import android.os.SystemClock
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -271,6 +276,10 @@ fun FullPlayer(controller: PlaybackController = Container.playback) {
     if (picture) KeepScreenOnEffect(enabled = keepOn)
 
     var controlsVisible by remember { mutableStateOf(true) }
+    // 조작 막대가 막 나타난 직후·사라지는 중에 닿은 손가락은 버튼을 누르지 않게 한다(두 번 탭·연타가 '다음'을 누르는 문제).
+    var controlsShownAt by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(controlsVisible) { if (controlsVisible) controlsShownAt = SystemClock.uptimeMillis() }
+    val controlsGuard: () -> Boolean = { !controlsVisible || SystemClock.uptimeMillis() - controlsShownAt < GUARD_MS }
     var positionMs by remember { mutableLongStateOf(exo.currentPosition) }
     var seekingPositionMs by remember { mutableStateOf<Long?>(null) }
     var volumeTouching by remember { mutableStateOf(false) }
@@ -300,6 +309,7 @@ fun FullPlayer(controller: PlaybackController = Container.playback) {
     val subtitleFraction = subtitleScale(subtitleSize)
     val hasSubtitle = v.subtitleUri != null && subtitleAuto
 
+    CompositionLocalProvider(LocalControlsGuard provides controlsGuard) {
     Box(modifier = Modifier.fillMaxSize().background(if (!picture) com.pengnini.app.ui.theme.Tone.bg else Color.Black)) {
         if (!picture) {
             AudioStage(
@@ -534,6 +544,36 @@ fun FullPlayer(controller: PlaybackController = Container.playback) {
                     controlsVisible = true
                 },
             )
+        }
+    }
+    }
+}
+
+private const val GUARD_MS = 350L
+
+/** 지금 버튼 누름을 막아야 하는지(조작 막대가 막 나타났거나 사라지는 중). */
+private val LocalControlsGuard = staticCompositionLocalOf<() -> Boolean> { { false } }
+
+/**
+ * 플레이어 버튼의 오작동 막기.
+ * - 조작 막대가 막 나타났거나 사라지는 중에 닿은 손가락은 무시한다.
+ * - [cancelOnDrag]면 끌다가 뗀 손가락도 누름으로 치지 않는다 — VR에서 둘러보려고 끈 손가락이
+ *   '다음' 버튼 위에서 시작해도 영상이 넘어가지 않게.
+ */
+private fun Modifier.tapGuard(cancelOnDrag: Boolean = true): Modifier = composed {
+    val guard by rememberUpdatedState(LocalControlsGuard.current)
+    pointerInput(cancelOnDrag) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var blocked = guard()
+            if (blocked) down.consume()
+            val slop = viewConfiguration.touchSlop
+            while (true) {
+                val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                if (!blocked && cancelOnDrag && (c.position - down.position).getDistance() > slop) blocked = true
+                if (blocked) c.consume()
+                if (!c.pressed) break
+            }
         }
     }
 }
@@ -1031,6 +1071,7 @@ private fun BottomBar(
             // 유일하게 꽉 채운 요소 — 재생/일시정지는 눈으로 찾을 필요가 없어야 한다.
             Box(
                 modifier = Modifier
+                    .tapGuard()
                     .bounceClick(scale = 0.88f, onClick = onPlayPause)
                     .size(72.dp)
                     .clip(CircleShape)
@@ -1062,7 +1103,7 @@ private fun BottomBar(
         val tools: @Composable () -> Unit = {
             // A-B 구간반복: 1탭=A, 2탭=B(반복 시작), 3탭=해제
             Box(
-                Modifier.bounceClick(scale = 0.88f, onClick = onAbToggle).size(width = 56.dp, height = 48.dp),
+                Modifier.tapGuard().bounceClick(scale = 0.88f, onClick = onAbToggle).size(width = 56.dp, height = 48.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -1118,7 +1159,7 @@ private fun BottomBar(
 private fun SpeedButton(speed: Float, open: Boolean, onToggle: () -> Unit, onDismiss: () -> Unit, onSelect: (Float) -> Unit) {
     Box {
         Box(
-            Modifier.bounceClick(scale = 0.88f, onClick = onToggle).size(width = 60.dp, height = 48.dp),
+            Modifier.tapGuard().bounceClick(scale = 0.88f, onClick = onToggle).size(width = 60.dp, height = 48.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -1151,6 +1192,7 @@ private fun GlassButton(icon: ImageVector, label: String?, onClick: () -> Unit, 
     val shape = RoundedCornerShape(15.dp)
     Box(
         Modifier
+            .tapGuard()
             .bounceClick(scale = 0.88f, onClick = onClick)
             .size(46.dp)
             .background(if (active) Color.White else Color.White.copy(alpha = 0.13f), shape)
@@ -1171,7 +1213,7 @@ private fun PlainButton(
     size: Dp = 24.dp,
 ) {
     Box(
-        Modifier.bounceClick(enabled = enabled, scale = 0.84f, onClick = onClick).size(50.dp),
+        Modifier.tapGuard().bounceClick(enabled = enabled, scale = 0.84f, onClick = onClick).size(50.dp),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, label, tint = if (enabled) tint else Color.White.copy(alpha = 0.3f), modifier = Modifier.size(size))
@@ -1195,6 +1237,7 @@ private fun ThinSeek(
     Canvas(
         modifier
             .height(30.dp)
+            .tapGuard(cancelOnDrag = false)
             .semantics {
                 contentDescription = label
                 progressBarRangeInfo = ProgressBarRangeInfo(fraction.coerceIn(0f, 1f), 0f..1f)
