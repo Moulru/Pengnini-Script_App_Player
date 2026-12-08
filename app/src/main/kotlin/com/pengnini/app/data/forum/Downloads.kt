@@ -3,7 +3,6 @@ package com.pengnini.app.data.forum
 import android.app.Application
 import android.net.Uri
 import android.provider.DocumentsContract
-import android.webkit.CookieManager
 import androidx.documentfile.provider.DocumentFile
 import com.pengnini.app.Container
 import com.pengnini.app.data.online.Online
@@ -25,15 +24,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
-import okhttp3.Cookie
-import okhttp3.CookieJar
-import okhttp3.HttpUrl
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
 /**
@@ -58,6 +53,13 @@ object Downloads {
         val error: String? = null,
         val part: String? = null,
         val fileName: String? = null,
+        /** 이 파일을 찾은 원래 링크. 받기 주소가 만료되면 여기서 다시 찾는다. */
+        val source: String? = null,
+        /** MEGA 파일 복호화 키. */
+        val mega: String? = null,
+        val quality: Int = 0,
+        /** 원래 파일 이름(확장자 판단용). */
+        val hint: String? = null,
     )
 
     @Serializable
@@ -91,19 +93,8 @@ object Downloads {
     @OptIn(ExperimentalCoroutinesApi::class)
     private val io = Dispatchers.IO.limitedParallelism(1)
 
-    /** 요청마다 '그 주소'에 해당하는 웹 화면 쿠키만 붙인다. 다른 서버로 넘어가면 그 서버 것만 붙는다. */
-    private object WebCookies : CookieJar {
-        override fun loadForRequest(url: HttpUrl): List<Cookie> {
-            val raw = runCatching { CookieManager.getInstance().getCookie(url.toString()) }.getOrNull() ?: return emptyList()
-            return raw.split(';').mapNotNull { Cookie.parse(url, it.trim()) }
-        }
-
-        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) = Unit
-    }
-
-    private val client by lazy {
-        Online.http.newBuilder().cache(null).cookieJar(WebCookies).readTimeout(60, TimeUnit.SECONDS).build()
-    }
+    /** 요청마다 '그 주소'의 웹 화면 쿠키만 붙이고, 받은 쿠키는 웹 화면 저장소에 둔다(접근 토큰을 쿠키로 주는 곳이 있다). */
+    private val client get() = WebHttp.client
 
     fun init(app: Application) {
         this.app = app
@@ -196,7 +187,7 @@ object Downloads {
             var lastError: String? = null
             for (f in files) {
                 val bytes = try {
-                    fetch(f.url)
+                    fetch(f)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -219,12 +210,14 @@ object Downloads {
             if (lastError != null) ScriptResult.Failed(lastError) else ScriptResult.Invalid
         }
 
-    private fun fetch(url: String): ByteArray {
+    private fun fetch(f: Forum.FileLink): ByteArray {
+        val url = if (f.url.startsWith("mega:")) Mega.downloadUrl(client, f.url) else f.url
         val req = Request.Builder().url(url).build()
         client.newCall(req).execute().use { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             val body = r.body ?: throw IOException("empty")
-            return body.byteStream().use { readCapped(it, MAX_SCRIPT_BYTES) }
+            val bytes = body.byteStream().use { readCapped(it, MAX_SCRIPT_BYTES) }
+            return f.mega?.let { Mega.cipher(it, 0).doFinal(bytes) } ?: bytes
         }
     }
 
@@ -269,7 +262,19 @@ object Downloads {
      * 영상 받기를 줄에 세운다. 같은 이름 파일이 이미 있으면 [overwrite] 없이는 넣지 않는다.
      * 폴더를 훑으므로 IO 스레드에서 부른다.
      */
-    fun enqueue(topicId: Int, title: String, base: String, url: String, tree: String, headers: Map<String, String>, overwrite: Boolean): Added {
+    fun enqueue(
+        topicId: Int,
+        title: String,
+        base: String,
+        url: String,
+        tree: String,
+        headers: Map<String, String>,
+        overwrite: Boolean,
+        source: String? = null,
+        mega: String? = null,
+        quality: Int = 0,
+        hint: String? = null,
+    ): Added {
         load()
         val same = _tasks.value.filter { it.base == base && it.folder == tree }
         if (same.any { it.state == State.QUEUED || it.state == State.RUNNING }) return Added.ALREADY_QUEUED
@@ -287,6 +292,10 @@ object Downloads {
             url = url,
             folder = tree,
             headers = headers.filterKeys { !it.equals("Cookie", ignoreCase = true) },
+            source = source,
+            mega = mega,
+            quality = quality,
+            hint = hint,
         )
         // 같은 이름의 예전 항목은 조각 파일까지 지우고 바꾼다.
         same.forEach { dropPart(it) }
@@ -396,60 +405,23 @@ object Downloads {
                 edit(t.id) { it.copy(part = t.part, done = 0) }
                 save()
             }
-            val rb = Request.Builder().url(t.url)
-            t.headers.forEach { (k, v) -> rb.header(k, v) }
-            if (have > 0) rb.header("Range", "bytes=$have-")
-            val call = client.newCall(rb.build())
-            coroutineScope {
-                // 멈춤·지우기(취소)가 오면 바로 연결을 끊어, 막혀 있던 읽기가 곧장 빠져나오게 한다.
-                val watcher = launch {
-                    try {
-                        awaitCancellation()
-                    } finally {
-                        call.cancel()
-                    }
-                }
+            var attempt = 0
+            while (true) {
                 try {
-                    withContext(Dispatchers.IO) {
-                        call.execute().use { r ->
-                            if (r.code == 416 && have > 0) return@use // 이미 끝까지 받았다
-                            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-                            val type = r.header("Content-Type").orEmpty().lowercase()
-                            if (type.startsWith("text/html") || type.startsWith("application/json")) throw NotVideo()
-                            val append = r.code == 206 && have > 0
-                            if (!append) have = 0
-                            val len = r.body?.contentLength() ?: -1
-                            val total = if (len > 0) have + len else -1
-                            val ext = extFrom(t.url, r.header("Content-Disposition"), type)
-                            t = t.copy(total = total, fileName = "${t.base}.$ext")
-                            val fileName = t.fileName
-                            edit(t.id) { it.copy(total = total, done = have, fileName = fileName) }
-                            app.contentResolver.openOutputStream(part.uri, if (append) "wa" else "wt")!!.use { out ->
-                                r.body!!.byteStream().use { input ->
-                                    val buf = ByteArray(256 * 1024)
-                                    var last = 0L
-                                    var done = have
-                                    while (true) {
-                                        coroutineContext.ensureActive()
-                                        val n = input.read(buf)
-                                        if (n < 0) break
-                                        out.write(buf, 0, n)
-                                        done += n
-                                        val now = System.currentTimeMillis()
-                                        if (now - last > 500) {
-                                            last = now
-                                            val d = done
-                                            edit(t.id) { it.copy(done = d) }
-                                            DownloadService.progress(app, t.title, d, total, queued())
-                                        }
-                                    }
-                                    edit(t.id) { it.copy(done = done) }
-                                }
-                            }
-                        }
-                    }
-                } finally {
-                    watcher.cancel()
+                    transfer(t, part, have)?.let { t = it }
+                    break
+                } catch (e: Exception) {
+                    // 받기 주소가 만료된 듯하면(거절·페이지가 옴) 원래 링크에서 한 번 다시 찾아 이어받는다.
+                    val expired = e is NotVideo || (e is HttpStatus && e.code in setOf(401, 403, 404, 410, 498))
+                    val src = t.source
+                    if (!expired || src == null || attempt++ > 0 || t.url.startsWith("mega:")) throw e
+                    currentCoroutineContext().ensureActive()
+                    val again = withContext(Dispatchers.IO) { Resolver.refind(src, null, t.quality, t.hint) } ?: throw e
+                    t = t.copy(url = again.url, headers = again.referer?.let { mapOf("Referer" to it) } ?: t.headers)
+                    val nt = t
+                    edit(t.id) { it.copy(url = nt.url, headers = nt.headers) }
+                    save()
+                    have = part.length()
                 }
             }
             // 이름 정리: 같은 이름이 있으면(덮어쓰기) 지우고 바꾼다.
@@ -482,6 +454,74 @@ object Downloads {
         }
     }
 
+    class HttpStatus(val code: Int) : IOException("HTTP $code")
+
+    /** 한 번 연결해 [part]에 이어 쓴다. 바뀐 작업 정보(파일 이름·크기)를 돌려준다. */
+    private suspend fun transfer(task: Task, part: DocumentFile, from: Long): Task? {
+        var t = task
+        var have = from
+        val url = if (t.url.startsWith("mega:")) withContext(Dispatchers.IO) { Mega.downloadUrl(client, t.url) } else t.url
+        val rb = Request.Builder().url(url)
+        t.headers.forEach { (k, v) -> rb.header(k, v) }
+        if (have > 0) rb.header("Range", "bytes=$have-")
+        val call = client.newCall(rb.build())
+        coroutineScope {
+                // 멈춤·지우기(취소)가 오면 바로 연결을 끊어, 막혀 있던 읽기가 곧장 빠져나오게 한다.
+                val watcher = launch {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        call.cancel()
+                    }
+                }
+                try {
+                    withContext(Dispatchers.IO) {
+                        call.execute().use { r ->
+                            if (r.code == 416 && have > 0) return@use // 이미 끝까지 받았다
+                            if (!r.isSuccessful) throw HttpStatus(r.code)
+                            val type = r.header("Content-Type").orEmpty().lowercase()
+                            if (type.startsWith("text/html") || type.startsWith("application/json")) throw NotVideo()
+                            val append = r.code == 206 && have > 0
+                            if (!append) have = 0
+                            val len = r.body?.contentLength() ?: -1
+                            val total = if (len > 0) have + len else -1
+                            val ext = extFrom(t.hint, r.request.url.toString(), r.header("Content-Disposition"), type)
+                            t = t.copy(total = total, fileName = "${t.base}.$ext")
+                            val fileName = t.fileName
+                            edit(t.id) { it.copy(total = total, done = have, fileName = fileName) }
+                            // MEGA는 받으면서 푼다(이어받기면 그 위치의 카운터부터).
+                            val cipher = t.mega?.let { Mega.cipher(it, have) }
+                            app.contentResolver.openOutputStream(part.uri, if (append) "wa" else "wt")!!.use { out ->
+                                r.body!!.byteStream().use { input ->
+                                    val buf = ByteArray(256 * 1024)
+                                    var last = 0L
+                                    var done = have
+                                    while (true) {
+                                        coroutineContext.ensureActive()
+                                        val n = input.read(buf)
+                                        if (n < 0) break
+                                        if (cipher != null) out.write(cipher.update(buf, 0, n)) else out.write(buf, 0, n)
+                                        done += n
+                                        val now = System.currentTimeMillis()
+                                        if (now - last > 500) {
+                                            last = now
+                                            val d = done
+                                            edit(t.id) { it.copy(done = d) }
+                                            DownloadService.progress(app, t.title, d, total, queued())
+                                        }
+                                    }
+                                    edit(t.id) { it.copy(done = done) }
+                                }
+                            }
+                        }
+                    }
+                } finally {
+                    watcher.cancel()
+                }
+            }
+        return t
+    }
+
     private fun fail(id: Long, e: Exception) {
         if (e is NotVideo) {
             _tasks.value.firstOrNull { it.id == id }?.let { dropPart(it) }
@@ -498,7 +538,8 @@ object Downloads {
 
     private fun queued() = _tasks.value.count { it.state == State.QUEUED }
 
-    private fun extFrom(url: String, disposition: String?, type: String): String {
+    private fun extFrom(hint: String?, url: String, disposition: String?, type: String): String {
+        hint?.let { PostParser.extOf(it) }?.takeIf { it in PostParser.VIDEO_EXT }?.let { return it }
         disposition?.let { d ->
             Regex("""filename\*?=(?:UTF-8'')?"?([^";]+)""", RegexOption.IGNORE_CASE).find(d)?.groupValues?.get(1)?.let {
                 val e = PostParser.extOf(Uri.decode(it))

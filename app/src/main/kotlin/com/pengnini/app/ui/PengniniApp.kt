@@ -372,6 +372,8 @@ fun PengniniApp() {
         val gated = currentRoute == null || currentRoute == Routes.SPLASH || currentRoute == Routes.LOCK
         if (!gated) {
             MiniPlayerHost(bottomInset = if (bottomBar) navBottom + BAR_HEIGHT else navBottom)
+            // 앱 안 웹 화면(온라인 영상 찾기·로그인). 하단 메뉴까지 덮는 맨 위 층.
+            com.pengnini.app.ui.online.BrowserHost()
             if (presentation == Presentation.FULL) FullPlayer()
         }
     }

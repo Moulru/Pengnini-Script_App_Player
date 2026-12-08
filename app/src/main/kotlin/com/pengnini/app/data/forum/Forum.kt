@@ -201,7 +201,8 @@ object Forum {
 
     // ---- 글 ----
 
-    data class FileLink(val name: String, val url: String)
+    /** 받을 스크립트 파일. MEGA에서 찾은 것은 [mega] 키로 풀어서 받는다. */
+    data class FileLink(val name: String, val url: String, val mega: String? = null, val size: Long = -1)
     data class VideoLink(val label: String, val url: String)
 
     data class Detail(

@@ -33,6 +33,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Close
@@ -86,6 +90,9 @@ import coil.compose.AsyncImage
 import com.pengnini.app.R
 import com.pengnini.app.data.forum.Downloads
 import com.pengnini.app.data.forum.Forum
+import com.pengnini.app.data.forum.LinkState
+import com.pengnini.app.data.forum.Pairing
+import com.pengnini.app.data.forum.Resolver
 import com.pengnini.app.data.forum.PostParser
 import com.pengnini.app.data.forum.ScriptPick
 import com.pengnini.app.data.forum.VideoLinks
@@ -98,13 +105,6 @@ import com.pengnini.app.ui.theme.Space
 import com.pengnini.app.ui.theme.TextSize
 import com.pengnini.app.ui.theme.Tone
 
-/** 웹 화면을 열 이유. */
-private sealed interface WebTarget {
-    data object Login : WebTarget
-    /** 글이나 영상 링크를 열어 영상 주소를 찾는다. 찾은 것은 [topic] 이름으로 받는다. */
-    data class Find(val url: String, val topic: Forum.Topic?, val base: String) : WebTarget
-}
-
 /** 폴더가 정해진 뒤 할 일(처음 받을 때 폴더부터 고르게). */
 private class Pending(val run: () -> Unit)
 
@@ -114,7 +114,6 @@ fun OnlineVideos(vm: ForumViewModel) {
     val login by vm.login.collectAsStateWithLifecycle()
     val folder by vm.folder.collectAsStateWithLifecycle()
     val detail by vm.detail.collectAsStateWithLifecycle()
-    var web by remember { mutableStateOf<WebTarget?>(null) }
     var pending by remember { mutableStateOf<Pending?>(null) }
     var tagSheet by remember { mutableStateOf(false) }
 
@@ -193,9 +192,23 @@ fun OnlineVideos(vm: ForumViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(Space.lg))
-            FilledTonalButton(onClick = { web = WebTarget.Login }) { Text(stringResource(R.string.online_login)) }
+            FilledTonalButton(onClick = {
+                // 닫힐 때(로그인 쿠키가 생겨 저절로 닫히거나 사용자가 닫거나) 로그인 상태를 다시 본다.
+                Browser.open(Browser.Request(url = Forum.BASE + "/login", login = true, onClose = { vm.onLoggedIn() }))
+            }) { Text(stringResource(R.string.online_login)) }
         }
         is ForumViewModel.Login.In -> TopicList(vm, onTags = { tagSheet = true; vm.loadTags() })
+    }
+
+    /** 웹 화면에서 찾기: 찾은 파일은 [base] 이름으로 받는다. */
+    fun find(url: String, topic: Forum.Topic, base: String) {
+        Browser.open(
+            Browser.Request(
+                url = url,
+                onVideo = { m -> withFolder { vm.saveMedia(topic.id, topic.title, base, m) } },
+                onScript = { m -> withFolder { vm.saveMediaScript(topic.id, base, m) } },
+            ),
+        )
     }
 
     detail?.let { d ->
@@ -203,49 +216,15 @@ fun OnlineVideos(vm: ForumViewModel) {
             vm = vm,
             state = d,
             onScript = { base, files -> withFolder { vm.saveScript(d.topic.id, base, files) } },
-            onVideo = { base, link ->
-                val direct = VideoLinks.direct(link.url)
-                if (direct != null) {
-                    withFolder { vm.saveVideo(d.topic.id, d.topic.title, base, direct) }
-                } else {
-                    web = WebTarget.Find(link.url, d.topic, base)
-                }
-            },
-            onOpenPost = { base -> web = WebTarget.Find(Forum.topicUrl(d.topic), d.topic, base) },
+            onMedia = { base, m -> withFolder { vm.saveMedia(d.topic.id, d.topic.title, base, m) } },
+            onFind = { base, url -> find(url, d.topic, base) },
+            onAll = { picks, needBrowser -> withFolder { vm.downloadAll(d.topic.id, d.topic.title, picks, needBrowser) } },
+            onOpenPost = { base -> find(Forum.topicUrl(d.topic), d.topic, base) },
             onDismiss = { vm.closeDetail() },
         )
     }
 
     if (tagSheet) TagSheet(vm, onDismiss = { tagSheet = false })
-
-    when (val w = web) {
-        WebTarget.Login -> ForumWeb(
-            url = Forum.BASE + "/login",
-            login = true,
-            onLoggedIn = {
-                web = null
-                vm.onLoggedIn()
-            },
-            onDownload = {},
-            onDismiss = {
-                web = null
-                vm.onLoggedIn() // 닫기 전에 로그인을 마쳤을 수도 있다
-            },
-        )
-        is WebTarget.Find -> ForumWeb(
-            url = w.url,
-            login = false,
-            onLoggedIn = {},
-            onDownload = { m ->
-                val topic = w.topic
-                withFolder {
-                    vm.saveVideo(topic?.id ?: 0, topic?.title ?: w.base, w.base, m.url, headersFor(m))
-                }
-            },
-            onDismiss = { web = null },
-        )
-        null -> Unit
-    }
 }
 
 /** 폴더 고르기 결과를 기다리는 동안 들고 있는 일(구성 변경에도 살아남도록 화면 밖에 둔다). */
@@ -402,14 +381,20 @@ private fun DetailSheet(
     vm: ForumViewModel,
     state: ForumViewModel.DetailState,
     onScript: (String, List<Forum.FileLink>) -> Unit,
-    onVideo: (String, Forum.VideoLink) -> Unit,
+    onMedia: (String, Resolver.Media) -> Unit,
+    onFind: (String, String) -> Unit,
+    onAll: (List<ForumViewModel.Pick>, Int) -> Unit,
     onOpenPost: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val include by vm.include.collectAsStateWithLifecycle()
     val exclude by vm.exclude.collectAsStateWithLifecycle()
     val t = state.topic
-    var base by remember(t.id) { mutableStateOf(Downloads.safeName(t.title)) }
+    // 항목별로 사용자가 바꾼 이름·고른 스크립트·고른 영상(항목 키 → 값).
+    val names = remember(t.id) { mutableStateMapOf<String, String>() }
+    val pickedScript = remember(t.id) { mutableStateMapOf<String, Int>() }
+    val pickedVideo = remember(t.id) { mutableStateMapOf<String, String>() }
+    var manual by remember(t.id) { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier
@@ -461,75 +446,115 @@ private fun DetailSheet(
                 }
                 else -> {
                     val d = state.data
-                    OutlinedTextField(
-                        value = base,
-                        onValueChange = { base = it },
-                        label = { Text(stringResource(R.string.online_save_name)) },
-                        supportingText = { Text(stringResource(R.string.online_save_name_tip)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    val name = Downloads.safeName(base)
-                    val scriptFiles = ScriptPick.rank(d.scripts) + d.archives
-                    val firstVideo = d.videos.firstOrNull { !VideoLinks.paid(it.url) && !VideoLinks.unlikely(it.url) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                        FilledTonalButton(
-                            onClick = { onScript(name, scriptFiles) },
-                            enabled = scriptFiles.isNotEmpty(),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Outlined.Description, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.online_get_script), maxLines = 1)
-                        }
-                        FilledTonalButton(
-                            onClick = { firstVideo?.let { onVideo(name, it) } },
-                            enabled = firstVideo != null,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Outlined.Movie, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.online_get_video), maxLines = 1)
+                    val entries = remember(d, state.links) { Pairing.build(t.title, d, state.links) }
+                    val resolving = state.links.values.count { it is LinkState.Resolving }
+                    fun nameOf(e: Pairing.Entry) = Downloads.safeName(names[e.key] ?: e.base)
+                    fun scriptsOf(e: Pairing.Entry): List<Forum.FileLink> {
+                        val i = pickedScript[e.key] ?: 0
+                        // 기본(첫 번째)을 고른 채면 나머지도 순서대로 시도한다(첫 파일이 깨졌을 때).
+                        return if (i == 0) e.scripts else listOfNotNull(e.scripts.getOrNull(i))
+                    }
+                    fun videoOf(e: Pairing.Entry) = e.videos.firstOrNull { it.key == pickedVideo[e.key] } ?: e.videos.firstOrNull()
+
+                    if (resolving > 0) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Note(stringResource(R.string.online_resolving, resolving))
                         }
                     }
-                    if (scriptFiles.isEmpty()) Note(stringResource(R.string.online_no_script))
+                    if (entries.size > 1) {
+                        val ready = entries.count { videoOf(it)?.status == Pairing.Status.READY }
+                        Text(
+                            stringResource(R.string.online_split_n, entries.size),
+                            fontSize = TextSize.support,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FilledTonalButton(
+                            onClick = {
+                                val picks = entries.map { e ->
+                                    ForumViewModel.Pick(nameOf(e), scriptsOf(e), videoOf(e)?.takeIf { it.status == Pairing.Status.READY }?.media)
+                                }
+                                val needBrowser = entries.count { e -> videoOf(e)?.let { it.status != Pairing.Status.READY } == true }
+                                onAll(picks, needBrowser)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.online_get_all, entries.size, ready))
+                        }
+                    }
+                    entries.forEach { e ->
+                        EntryCard(
+                            entry = e,
+                            single = entries.size == 1,
+                            name = names[e.key] ?: e.base,
+                            onName = { names[e.key] = it },
+                            scriptIndex = pickedScript[e.key] ?: 0,
+                            onScriptIndex = { pickedScript[e.key] = it },
+                            video = videoOf(e),
+                            onVideo = { pickedVideo[e.key] = it.key },
+                            onGetScript = { onScript(nameOf(e), scriptsOf(e)) },
+                            onGetVideo = { o ->
+                                when {
+                                    o.status == Pairing.Status.READY && o.media != null -> onMedia(nameOf(e), o.media)
+                                    o.status == Pairing.Status.FAILED -> vm.retryLink(o.link.url)
+                                    else -> onFind(nameOf(e), o.link.url)
+                                }
+                            },
+                            onGetBoth = {
+                                val o = videoOf(e)
+                                val m = o?.takeIf { it.status == Pairing.Status.READY }?.media
+                                onAll(listOf(ForumViewModel.Pick(nameOf(e), scriptsOf(e), m)), if (o != null && m == null) 1 else 0)
+                            },
+                            onFindWeb = { o -> onFind(nameOf(e), o.link.url) },
+                        )
+                    }
+                    if (d.scripts.isEmpty() && d.archives.isEmpty() && entries.all { it.scripts.isEmpty() }) Note(stringResource(R.string.online_no_script))
                     if (d.videos.isEmpty()) Note(stringResource(R.string.online_no_video))
 
-                    if (scriptFiles.isNotEmpty()) {
-                        Section(stringResource(R.string.online_script_files))
-                        scriptFiles.forEachIndexed { i, f ->
-                            LinkRow(
-                                title = f.name,
-                                sub = when {
-                                    i == 0 -> stringResource(R.string.online_script_default)
-                                    ScriptPick.isSideAxis(f.name) -> stringResource(R.string.online_script_side)
-                                    else -> null
-                                },
-                                action = stringResource(R.string.online_download),
-                                onClick = { onScript(name, listOf(f)) },
-                            )
-                        }
+                    // 짝짓기와 상관없이 링크를 하나씩 직접 고르기.
+                    TextButton(onClick = { manual = !manual }) {
+                        Text(stringResource(R.string.online_links_manual) + if (manual) "  ▲" else "  ▼")
                     }
-                    if (d.videos.isNotEmpty()) {
-                        Section(stringResource(R.string.online_video_links))
-                        d.videos.forEach { v ->
-                            val direct = VideoLinks.direct(v.url) != null
-                            LinkRow(
-                                title = v.label,
-                                sub = listOfNotNull(
-                                    PostParser.hostOf(v.url),
-                                    stringResource(R.string.online_paid).takeIf { VideoLinks.paid(v.url) },
-                                    stringResource(R.string.online_via_browser).takeIf { !direct },
-                                ).joinToString(" · "),
-                                action = stringResource(if (direct) R.string.online_download else R.string.online_find),
-                                onClick = { onVideo(name, v) },
-                            )
+                    if (manual) {
+                        val name = entries.firstOrNull()?.let(::nameOf) ?: Downloads.safeName(t.title)
+                        val scriptFiles = ScriptPick.rank(d.scripts) + d.archives
+                        if (scriptFiles.isNotEmpty()) {
+                            Section(stringResource(R.string.online_script_files))
+                            scriptFiles.forEachIndexed { i, f ->
+                                LinkRow(
+                                    title = f.name,
+                                    sub = when {
+                                        i == 0 -> stringResource(R.string.online_script_default)
+                                        ScriptPick.isSideAxis(f.name) -> stringResource(R.string.online_script_side)
+                                        else -> null
+                                    },
+                                    action = stringResource(R.string.online_download),
+                                    onClick = { onScript(name, listOf(f)) },
+                                )
+                            }
                         }
-                    }
-                    TextButton(onClick = { onOpenPost(name) }) {
-                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.online_open_post))
+                        if (d.videos.isNotEmpty()) {
+                            Section(stringResource(R.string.online_video_links))
+                            d.videos.forEach { v ->
+                                LinkRow(
+                                    title = v.label,
+                                    sub = listOfNotNull(
+                                        PostParser.hostOf(v.url),
+                                        stringResource(R.string.online_paid).takeIf { VideoLinks.paid(v.url) },
+                                    ).joinToString(" · "),
+                                    action = stringResource(R.string.online_find),
+                                    onClick = { onFind(name, v.url) },
+                                )
+                            }
+                        }
+                        TextButton(onClick = { onOpenPost(name) }) {
+                            Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.online_open_post))
+                        }
                     }
                     if (d.excerpt.isNotBlank()) {
                         Text(d.excerpt, fontSize = TextSize.support, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 12, overflow = TextOverflow.Ellipsis)
@@ -538,6 +563,162 @@ private fun DetailSheet(
             }
             Spacer(Modifier.height(Space.lg))
         }
+    }
+}
+
+/** 받을 항목 하나: 저장 이름, 고른 스크립트, 고른 영상(해상도·올린 곳), 받기 버튼. */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun EntryCard(
+    entry: Pairing.Entry,
+    single: Boolean,
+    name: String,
+    onName: (String) -> Unit,
+    scriptIndex: Int,
+    onScriptIndex: (Int) -> Unit,
+    video: Pairing.Option?,
+    onVideo: (Pairing.Option) -> Unit,
+    onGetScript: () -> Unit,
+    onGetVideo: (Pairing.Option) -> Unit,
+    onGetBoth: () -> Unit,
+    onFindWeb: (Pairing.Option) -> Unit,
+) {
+    var scriptMenu by remember { mutableStateOf(false) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (single) Color.Transparent else Tone.s1)
+            .padding(if (single) 0.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(Space.sm),
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = onName,
+            label = { Text(stringResource(R.string.online_save_name)) },
+            supportingText = if (single) ({ Text(stringResource(R.string.online_save_name_tip)) }) else null,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        // 스크립트
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Description, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(8.dp))
+            val s = entry.scripts.getOrNull(scriptIndex)
+            Text(
+                s?.name ?: stringResource(R.string.online_no_script_entry),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = TextSize.support,
+                color = if (s == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            if (entry.scripts.size > 1) {
+                Box {
+                    TextButton(onClick = { scriptMenu = true }) { Text(stringResource(R.string.online_change_script, entry.scripts.size)) }
+                    DropdownMenu(expanded = scriptMenu, onDismissRequest = { scriptMenu = false }) {
+                        entry.scripts.forEachIndexed { i, f ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(f.name, fontWeight = if (i == scriptIndex) FontWeight.Bold else FontWeight.Normal, maxLines = 2)
+                                        if (ScriptPick.isSideAxis(f.name)) Note(stringResource(R.string.online_script_side))
+                                    }
+                                },
+                                onClick = {
+                                    scriptMenu = false
+                                    onScriptIndex(i)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // 영상: 고를 수 있는 해상도·올린 곳
+        if (entry.videos.isEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Movie, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(8.dp))
+                Note(stringResource(R.string.online_no_video_entry))
+            }
+        } else {
+            val manyGroups = entry.videos.mapNotNull { it.media?.group ?: it.link.url }.distinct().size > 1
+            val manyHosts = entry.videos.map { it.media?.host ?: PostParser.hostOf(it.link.url) }.distinct().size > 1
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                entry.videos.forEach { o ->
+                    FilterChip(
+                        selected = o.key == video?.key,
+                        onClick = { onVideo(o) },
+                        label = { Text(optionLabel(o, manyGroups, manyHosts), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = if (o.status == Pairing.Status.RESOLVING) {
+                            { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp) }
+                        } else null,
+                        modifier = Modifier.heightIn(min = 32.dp),
+                    )
+                }
+            }
+            if (video?.status == Pairing.Status.FAILED && video.error != null) Note(video.error)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), modifier = Modifier.fillMaxWidth()) {
+            FilledTonalButton(
+                onClick = onGetScript,
+                enabled = entry.scripts.isNotEmpty(),
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 8.dp),
+            ) { Text(stringResource(R.string.online_get_script_short), maxLines = 1) }
+            FilledTonalButton(
+                onClick = { video?.let(onGetVideo) },
+                enabled = video != null && video.status != Pairing.Status.RESOLVING,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 8.dp),
+            ) {
+                Text(
+                    stringResource(
+                        when (video?.status) {
+                            Pairing.Status.RESOLVING -> R.string.online_finding
+                            Pairing.Status.BROWSER, Pairing.Status.PAID -> R.string.online_find_web
+                            Pairing.Status.FAILED -> R.string.action_retry
+                            else -> R.string.online_get_video_short
+                        },
+                    ),
+                    maxLines = 1,
+                )
+            }
+            FilledTonalButton(
+                onClick = onGetBoth,
+                enabled = entry.scripts.isNotEmpty() && video?.status == Pairing.Status.READY,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 8.dp),
+            ) {
+                Icon(Icons.Outlined.Download, null, Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.online_get_both), maxLines = 1)
+            }
+        }
+        if (video?.status == Pairing.Status.READY || video?.status == Pairing.Status.FAILED) {
+            TextButton(onClick = { onFindWeb(video) }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                Text(stringResource(R.string.online_find_web_alt), fontSize = TextSize.caption)
+            }
+        }
+    }
+}
+
+@Composable
+private fun optionLabel(o: Pairing.Option, withName: Boolean, withHost: Boolean): String {
+    val m = o.media
+    val host = m?.host ?: PostParser.hostOf(o.link.url)
+    return when (o.status) {
+        Pairing.Status.READY -> listOfNotNull(
+            m?.name?.substringBeforeLast('.')?.take(28)?.takeIf { withName && it.isNotBlank() },
+            m?.quality?.takeIf { it > 0 }?.let { "${it}p" },
+            m?.size?.takeIf { it > 0 }?.let(::sizeText),
+            host.takeIf { withHost || (m?.quality ?: 0) <= 0 },
+        ).joinToString(" · ")
+        Pairing.Status.RESOLVING -> stringResource(R.string.online_opt_finding, host)
+        Pairing.Status.BROWSER -> stringResource(R.string.online_opt_browser, host)
+        Pairing.Status.FAILED -> stringResource(R.string.online_opt_failed, host)
+        Pairing.Status.PAID -> stringResource(R.string.online_opt_paid, host)
     }
 }
 
