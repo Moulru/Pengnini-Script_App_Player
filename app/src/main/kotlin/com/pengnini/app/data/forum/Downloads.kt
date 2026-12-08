@@ -472,6 +472,11 @@ object Downloads {
                 val renamed = runCatching { DocumentsContract.renameDocument(app.contentResolver, part.uri, finalName) }.getOrNull()
                     ?: if (part.renameTo(finalName)) part.uri else null
                 if (renamed == null) throw IOException("rename")
+                // 일부 기기의 저장소는 '.part'로 만든 파일(형식 미상)을 바꿀 때 확장자를 떼어 버린다 —
+                // 확장자 없는 영상은 라이브러리에 안 잡히거나 재생되지 않는다. 실제 이름을 확인하고,
+                // 틀렸으면 영상 형식으로 새 파일을 만들어 옮긴다.
+                val got = runCatching { DocumentFile.fromSingleUri(app, renamed)?.name }.getOrNull()
+                if (got != null && !got.equals(finalName, ignoreCase = true)) fixName(dir, renamed, finalName)
             }
             edit(t.id) { it.copy(state = State.DONE, part = null, error = null, speed = 0) }
             markDone(t.topicId)
@@ -496,6 +501,32 @@ object Downloads {
     }
 
     private const val MAX_RETRIES = 4
+
+    /** [src]를 [name] 이름의 영상 파일로 다시 만든다(확장자에 맞는 형식으로 만들면 저장소가 이름을 지킨다). */
+    private fun fixName(dir: DocumentFile, src: Uri, name: String) {
+        // 한 번 더 이름만 바꿔 본다(이번엔 파일 형식이 정해져 있지 않아 대개 그대로 둔다).
+        val again = runCatching { DocumentsContract.renameDocument(app.contentResolver, src, name) }.getOrNull()
+        if (again != null && runCatching { DocumentFile.fromSingleUri(app, again)?.name }.getOrNull().equals(name, true)) return
+        val cur = again ?: src
+        val ext = PostParser.extOf(name)
+        val mime = when (ext) {
+            "webm" -> "video/webm"
+            "mkv" -> "video/x-matroska"
+            "mov" -> "video/quicktime"
+            "m4v" -> "video/x-m4v"
+            "avi" -> "video/x-msvideo"
+            "wmv" -> "video/x-ms-wmv"
+            else -> "video/mp4"
+        }
+        // 영상 형식으로 만들면 저장소가 확장자를 붙여 준다(이름에 확장자를 넣으면 두 번 붙는 저장소도 있어 뺀다).
+        val target = dir.createFile(mime, name.substringBeforeLast('.')) ?: return
+        val ok = runCatching {
+            app.contentResolver.openInputStream(cur)!!.use { i ->
+                app.contentResolver.openOutputStream(target.uri, "wt")!!.use { o -> i.copyTo(o, 1024 * 1024) }
+            }
+        }.isSuccess
+        if (ok) runCatching { DocumentsContract.deleteDocument(app.contentResolver, cur) } else target.delete()
+    }
 
     class HttpStatus(val code: Int) : IOException("HTTP $code")
 

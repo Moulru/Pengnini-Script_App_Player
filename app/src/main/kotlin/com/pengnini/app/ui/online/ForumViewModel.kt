@@ -57,9 +57,6 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
         val links: Map<String, LinkState> = emptyMap(),
     )
 
-    /** 전체 받기에서 항목 하나: 이 이름으로 스크립트·영상을 받는다. */
-    data class Pick(val base: String, val scripts: List<Forum.FileLink>, val media: Resolver.Media?)
-
     /** 화면에 띄울 짧은 알림. [retry]가 있으면 '덮어쓰기' 같은 버튼을 단다. */
     data class Message(val text: Int, val arg: String = "", val action: Int? = null, val retry: (() -> Unit)? = null)
 
@@ -408,53 +405,6 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun headersOf(m: Resolver.Media): Map<String, String> =
         m.referer?.let { mapOf("Referer" to it) } ?: emptyMap()
-
-    /**
-     * 여러 항목을 한 번에: 영상은 받기 목록에 넣고 스크립트는 저장한다.
-     * 이미 있는 파일은 덮어쓰지 않고 건너뛴다(한 번에 받을 때 확인 창이 줄줄이 뜨지 않게).
-     */
-    fun downloadAll(topicId: Int, title: String, picks: List<Pick>, needBrowser: Int, finding: Int = 0) {
-        val tree = folder.value
-        viewModelScope.launch {
-            // 폴더가 없으면 영상만 줄에 들어가 줄줄이 실패하고 스크립트에서야 알려 줬다 — 먼저 확인한다.
-            if (!withContext(Dispatchers.IO) { Downloads.canWrite(tree) }) {
-                emit(Message(com.pengnini.app.R.string.dl_no_folder))
-                return@launch
-            }
-            var videos = 0
-            var scripts = 0
-            var skipped = 0
-            var failed = 0
-            for (p in picks) {
-                val m = p.media ?: continue
-                val r = withContext(Dispatchers.IO) {
-                    Downloads.enqueue(topicId, title, p.base, m.url, tree, headersOf(m), false, m.source, m.mega, m.quality, m.name.ifEmpty { null })
-                }
-                if (r == Downloads.Added.QUEUED) videos++ else skipped++
-            }
-            for (p in picks) {
-                if (p.scripts.isEmpty()) continue
-                when (Downloads.saveScript(topicId, p.base, p.scripts, tree, false)) {
-                    is Downloads.ScriptResult.Saved -> scripts++
-                    Downloads.ScriptResult.Exists -> skipped++
-                    Downloads.ScriptResult.NoFolder -> {
-                        emit(Message(com.pengnini.app.R.string.dl_no_folder))
-                        return@launch
-                    }
-                    else -> failed++
-                }
-            }
-            val app = getApplication<Application>()
-            val text = buildString {
-                append(app.getString(com.pengnini.app.R.string.dl_batch_summary, videos, scripts))
-                if (skipped > 0) append(" · ").append(app.getString(com.pengnini.app.R.string.dl_batch_skipped, skipped))
-                if (failed > 0) append(" · ").append(app.getString(com.pengnini.app.R.string.dl_batch_failed, failed))
-                if (needBrowser > 0) append(" · ").append(app.getString(com.pengnini.app.R.string.dl_batch_browser, needBrowser))
-                if (finding > 0) append(" · ").append(app.getString(com.pengnini.app.R.string.dl_batch_finding, finding))
-            }
-            emit(Message(com.pengnini.app.R.string.plain_text, text))
-        }
-    }
 
     fun saveVideo(
         topicId: Int,

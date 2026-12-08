@@ -111,6 +111,7 @@ fun LibraryScreen(
     val forumVm: com.pengnini.app.ui.online.ForumViewModel = viewModel()
     val forumSearch by forumVm.searchText.collectAsStateWithLifecycle()
     val forumTasks by forumVm.tasks.collectAsStateWithLifecycle()
+    val forumDetail by forumVm.detail.collectAsStateWithLifecycle()
     var forumSearchMode by remember { mutableStateOf(false) }
     var downloadsOpen by remember { mutableStateOf(false) }
     var accountOpen by remember { mutableStateOf(false) }
@@ -118,7 +119,10 @@ fun LibraryScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHost) },
         topBar = {
-            if (online) {
+            // 글을 열면 글 화면이 위 막대(뒤로 버튼)를 직접 그린다.
+            if (online && forumDetail != null) {
+                Unit
+            } else if (online) {
                 TabTopBar(
                     title = if (usesRail()) stringResource(R.string.nav_video) else "Pengnini",
                     titleExtra = { SourceSwitch(online, onSelect = { online = it }) },

@@ -501,6 +501,13 @@
     <string name="online_sort_top">인기</string>
     <string name="online_meta">♥ %1$s · 조회 %2$s</string>
     <string name="online_got">받음</string>
+    <string name="online_section_scripts">스크립트</string>
+    <string name="online_section_videos">영상</string>
+    <string name="online_section_body">본문</string>
+    <string name="online_names_auto">이 글은 %1$d편이라 영상과 스크립트를 이름이 비슷한 것끼리 같은 이름으로 저장해요</string>
+    <string name="online_save_as">저장: %1$s</string>
+    <string name="online_need_web">웹에서 찾아야 해요</string>
+    <string name="online_not_found">받을 주소를 못 찾았어요</string>
     <string name="online_save_name">저장 이름</string>
     <string name="online_save_name_tip">영상과 스크립트를 이 이름으로 저장해 자동으로 연결돼요</string>
     <string name="online_get_script">스크립트 받기</string>

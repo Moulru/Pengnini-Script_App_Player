@@ -500,6 +500,13 @@
     <string name="online_sort_top">Top</string>
     <string name="online_meta">♥ %1$s · %2$s views</string>
     <string name="online_got">Saved</string>
+    <string name="online_section_scripts">Scripts</string>
+    <string name="online_section_videos">Videos</string>
+    <string name="online_section_body">Post</string>
+    <string name="online_names_auto">This post has %1$d parts, so videos and scripts with similar names are saved under the same name</string>
+    <string name="online_save_as">Saves as: %1$s</string>
+    <string name="online_need_web">Needs the web view</string>
+    <string name="online_not_found">Couldn\'t find a download link</string>
     <string name="online_save_name">Save as</string>
     <string name="online_save_name_tip">Video and script are saved under this name so they pair automatically</string>
     <string name="online_get_script">Get script</string>
