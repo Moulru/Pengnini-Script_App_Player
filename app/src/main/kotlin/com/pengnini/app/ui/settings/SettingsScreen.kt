@@ -1615,7 +1615,7 @@ private fun PatternRegisterDialog(
                     Spacer(Modifier.height(8.dp))
                 }
                 PatternLock(
-                    size = 220.dp,
+                    size = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - 210.dp).coerceIn(140.dp, 220.dp),
                     resetTrigger = resetTrigger,
                     onComplete = { points ->
                         val p = LockPattern.tryOf(points)
@@ -1674,7 +1674,7 @@ private fun PatternConfirmDialog(
                 )
                 Spacer(Modifier.height(12.dp))
                 PatternLock(
-                    size = 220.dp,
+                    size = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - 210.dp).coerceIn(140.dp, 220.dp),
                     errorFlash = error,
                     resetTrigger = resetTrigger,
                     onComplete = { points ->
