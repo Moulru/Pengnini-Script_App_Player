@@ -43,6 +43,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material.icons.Icons
@@ -222,6 +225,8 @@ fun PengniniApp() {
                     start = if (barVisible && rail) RAIL_WIDTH else 0.dp,
                     bottom = if (bottomBar) BAR_HEIGHT + navBottom else 0.dp,
                 )
+                // 가로일 때 옆 내비게이션 바·노치 자리를 비운다(만화 뷰어는 검은 화면을 끝까지 쓰고 메뉴만 따로 비킨다).
+                .then(if (currentRoute != Routes.READER) Modifier.windowInsetsPadding(com.pengnini.app.ui.common.SideSafeInsets) else Modifier)
                 // 밀려 들어오고 나가는 화면이 사이드바·하단바 위로 비치지 않게 안쪽에서 자른다.
                 .clipToBounds()
                 // 하단바가 내비게이션 바 자리를 이미 덮으므로 각 화면이 여백을 또 잡지 않게 한다.
@@ -386,7 +391,7 @@ private val BAR_HEIGHT = 78.dp
 @Composable
 private fun SideRail(selected: Int, onSelect: (Tab) -> Unit, modifier: Modifier) {
     val pos by animateFloatAsState(selected.toFloat(), spring(0.72f, Spring.StiffnessMediumLow), label = "rail")
-    Row(modifier.fillMaxHeight().width(RAIL_WIDTH)) {
+    Row(modifier.windowInsetsPadding(com.pengnini.app.ui.common.SideSafeInsets.only(WindowInsetsSides.Start)).fillMaxHeight().width(RAIL_WIDTH)) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.weight(1f).fillMaxHeight().statusBarsPadding().navigationBarsPadding().padding(vertical = 14.dp),
@@ -414,7 +419,10 @@ private fun BottomTabs(selected: Int, inset: Dp, onSelect: (Tab) -> Unit, modifi
     val pos by animateFloatAsState(selected.toFloat(), spring(0.72f, Spring.StiffnessMediumLow), label = "bar")
     Column(modifier.fillMaxWidth().background(Tone.bg)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Tone.line))
-        BoxWithConstraints(Modifier.fillMaxWidth().height(BAR_HEIGHT - 1.dp), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().windowInsetsPadding(com.pengnini.app.ui.common.SideSafeInsets).height(BAR_HEIGHT - 1.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             val item = minOf(maxWidth / Tab.entries.size, 116.dp)
             Box(Modifier.width(item * Tab.entries.size)) {
                 TabBox(Modifier.offset(x = item * pos + (item - 72.dp) / 2, y = 3.dp))

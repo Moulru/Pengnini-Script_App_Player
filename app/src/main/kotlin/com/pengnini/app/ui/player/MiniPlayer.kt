@@ -58,6 +58,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -109,7 +113,7 @@ fun MiniPlayerHost(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
-    BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = bottomInset)) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = bottomInset).windowInsetsPadding(com.pengnini.app.ui.common.SideSafeInsets)) {
         val maxW = with(density) { maxWidth.toPx() }
         val maxH = with(density) { maxHeight.toPx() }
         val edge = with(density) { EDGE.toPx() }
@@ -181,11 +185,16 @@ fun MiniPlayerHost(
                 ) {
                     Column {
                         if (isVideo) {
+                            DisposableEffect(Unit) { onDispose { Pip.miniRect.value = null } }
                             Box(
                                 Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(16f / 9f)
                                     .background(Color.Black)
+                                    .onGloballyPositioned {
+                                        val b = it.boundsInWindow()
+                                        Pip.miniRect.value = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+                                    }
                                     .clickable { controller.expand() },
                             ) {
                                 AndroidView(

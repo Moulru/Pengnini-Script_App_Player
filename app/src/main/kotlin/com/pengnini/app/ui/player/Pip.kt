@@ -19,12 +19,15 @@ import com.pengnini.app.R
 import com.pengnini.app.playback.Presentation
 
 /**
- * 작은 창(PiP) 재생. 전체 화면에서 영상이 재생 중일 때만 들어가고,
+ * 작은 창(PiP) 재생. 영상이 재생 중일 때(전체 화면이든 미니 플레이어든) 들어가고,
  * 창 안에는 재생/멈춤과 10초 앞뒤 버튼만 둔다. 재생·동기화는 원래대로 계속된다.
  */
 object Pip {
     /** 지금 작은 창 안인지. 플레이어 화면이 조작 막대를 숨기는 데 쓴다. */
     val active = mutableStateOf(false)
+
+    /** 미니 플레이어 영상 칸의 창 안 위치. 홈으로 나갈 때 그 자리에서 작은 창으로 커지게 한다. */
+    val miniRect = kotlinx.coroutines.flow.MutableStateFlow<android.graphics.Rect?>(null)
 
     private const val ACTION = "com.pengnini.app.PIP_ACTION"
     private const val EXTRA = "what"
@@ -36,10 +39,10 @@ object Pip {
     fun supported(context: Context): Boolean =
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
-    /** 지금 작은 창으로 보낼 만한 상태인지: 전체 화면 플레이어 + 화면 있는 영상 + 재생 중. */
+    /** 지금 작은 창으로 보낼 만한 상태인지: 플레이어가 떠 있고(전체·미니) + 화면 있는 영상 + 재생 중. */
     fun eligible(): Boolean {
         val c = Container.playback
-        return c.presentation.value == Presentation.FULL &&
+        return c.presentation.value != Presentation.NONE &&
             c.current.value?.hasPicture == true &&
             c.playIntent.value
     }
@@ -59,6 +62,9 @@ object Pip {
         val b = PictureInPictureParams.Builder()
             .setAspectRatio(ratio())
             .setActions(actions(activity))
+        // 미니 플레이어에서 나갈 때는 미니 카드의 영상 칸에서 작은 창으로 자연스럽게 커진다.
+        val rect = miniRect.value
+        if (Container.playback.presentation.value != Presentation.FULL && rect != null && !rect.isEmpty) b.setSourceRectHint(rect)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             b.setAutoEnterEnabled(autoEnter)
             b.setSeamlessResizeEnabled(true)

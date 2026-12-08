@@ -439,7 +439,7 @@
     <string name="player_bg_channel_desc">Pengnini 백그라운드 재생 상태 알림</string>
     <string name="player_bg_playing">백그라운드 재생 중</string>
     <string name="player_quickslot">스크립트 퀵슬롯</string>
-    <string name="player_rotate">화면 회전 토글</string>
+    <string name="player_rotate">화면 회전 (가로↔세로)</string>
     <string name="player_script_offset">스크립트 오프셋</string>
     <string name="player_position">재생 위치</string>
     <string name="player_prev">이전</string>
@@ -571,4 +571,7 @@
     <string name="web_kind_script">스크립트</string>
     <string name="web_kind_archive">압축 파일</string>
     <string name="web_preview">미리보기</string>
+    <string name="settings_orientation">화면 방향</string>
+    <string name="settings_orientation_portrait">세로 고정</string>
+    <string name="settings_orientation_landscape">가로 고정</string>
 </resources>

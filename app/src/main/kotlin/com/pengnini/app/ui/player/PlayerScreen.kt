@@ -31,7 +31,6 @@ import com.pengnini.app.ui.common.bounceClick
 import com.pengnini.app.ui.common.glassEdge
 import com.pengnini.app.ui.common.isWide
 import android.content.Context
-import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.view.LayoutInflater
 import android.view.WindowManager
@@ -44,6 +43,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -203,19 +208,14 @@ fun FullPlayer(controller: PlaybackController = Container.playback) {
 
     BackHandler { controller.onBackFromFull() }
 
-    // 회전 잠금 상태. null = 잠금 안 함 (시스템 따라가기), LANDSCAPE/PORTRAIT = 잠금.
-    var orientationLock by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
-    LaunchedEffect(orientationLock) {
-        val activity = context.findActivity() ?: return@LaunchedEffect
-        activity.requestedOrientation = orientationLock ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-    }
+    // 화면 방향: 설정 방향으로 시작하고, 회전 버튼은 플레이어에 있는 동안만 가로↔세로를 바꾼다(마지막 선택은 기억).
+    val orientation = com.pengnini.app.ui.common.rememberScreenOrientation("player")
 
     DisposableEffect(Unit) {
         val activity = context.findActivity()
         activity?.let { com.pengnini.app.ui.common.ScreenModes.enterImmersive(it.window, view) }
         onDispose {
             activity?.let { com.pengnini.app.ui.common.ScreenModes.exitImmersive(it.window, view) }
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             // 플레이어를 떠나면 창 밝기 오버라이드 해제 → 다른 화면은 기기 밝기를 따른다.
             activity?.window?.let { w ->
                 val lp = w.attributes
@@ -469,11 +469,7 @@ fun FullPlayer(controller: PlaybackController = Container.playback) {
                 onStrokeRangeChange = { lo, hi -> controller.sync.setStrokeRange(lo, hi) },
                 showRotate = picture,
                 onRotateClick = {
-                    orientationLock = when (orientationLock) {
-                        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                        else -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                    }
+                    orientation.toggle()
                     controlsVisible = true
                 },
                 onBack = { controller.onBackFromFull() },
@@ -751,55 +747,7 @@ private fun TopBar(
     onRotateClick: () -> Unit,
     onBack: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent),
-                ),
-            )
-            .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 32.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        GlassButton(backIcon, stringResource(R.string.action_back), onBack)
-        Column(modifier = Modifier.weight(1f).padding(start = 4.dp, end = 4.dp)) {
-            Text(
-                title,
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 17.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    formatDuration(video.durationMs),
-                    color = Color.White.copy(alpha = 0.75f),
-                    fontSize = 12.sp,
-                )
-                formatResolution(video.width, video.height)?.let {
-                    Spacer(Modifier.width(8.dp))
-                    Text(it, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
-                }
-                video.collection?.let {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        it,
-                        color = Color.White.copy(alpha = 0.75f),
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
-                if (video.scriptUri != null) {
-                    Spacer(Modifier.width(8.dp))
-                    Icon(Icons.Outlined.Bolt, null, tint = com.pengnini.app.ui.theme.Tone.accent, modifier = Modifier.size(14.dp))
-                }
-            }
-        }
+    val buttons: @Composable () -> Unit = {
         extra()
         if (scriptIconVisible) {
             Box {
@@ -819,8 +767,75 @@ private fun TopBar(
         if (showRotate) {
             GlassButton(Icons.Outlined.ScreenRotation, stringResource(R.string.player_rotate), onRotateClick)
         }
+    }
+    val badge: @Composable () -> Unit = {
         if (video.scriptUri != null || syncState !is HandySyncState.Idle) {
             SyncStateBadge(syncState, onRetry = onRetrySync)
+        }
+    }
+    // 화면 가장자리의 카메라 구멍(노치)에 버튼이 가리지 않게 그만큼 비켜 둔다.
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent),
+                ),
+            )
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 32.dp),
+    ) {
+        // 좁은 화면(세로)에서는 버튼을 제목 아래 줄로 내린다 — 한 줄에 다 넣으면 끝 버튼이 밀려 잘려 눌리지 않았다.
+        val narrow = maxWidth < 560.dp
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlassButton(backIcon, stringResource(R.string.action_back), onBack)
+                Column(modifier = Modifier.weight(1f).padding(start = 4.dp, end = 4.dp)) {
+                    Text(
+                        title,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 17.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            formatDuration(video.durationMs),
+                            color = Color.White.copy(alpha = 0.75f),
+                            fontSize = 12.sp,
+                        )
+                        formatResolution(video.width, video.height)?.let {
+                            Spacer(Modifier.width(8.dp))
+                            Text(it, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+                        }
+                        video.collection?.let {
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                it,
+                                color = Color.White.copy(alpha = 0.75f),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                        if (video.scriptUri != null) {
+                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Outlined.Bolt, null, tint = com.pengnini.app.ui.theme.Tone.accent, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
+                if (!narrow) buttons()
+                badge()
+            }
+            if (narrow) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                ) { buttons() }
+            }
         }
     }
 }
@@ -1027,6 +1042,7 @@ private fun BottomBar(
                     colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f)),
                 ),
             )
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
             .padding(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 20.dp),
     ) {
         val safeDur = durationMs.coerceAtLeast(1L).toFloat()

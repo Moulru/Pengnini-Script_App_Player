@@ -438,7 +438,7 @@
     <string name="player_bg_channel_desc">Background playback status</string>
     <string name="player_bg_playing">Playing in background</string>
     <string name="player_quickslot">Script quick settings</string>
-    <string name="player_rotate">Toggle rotation</string>
+    <string name="player_rotate">Rotate (landscape↔portrait)</string>
     <string name="player_script_offset">Script offset</string>
     <string name="player_position">Playback position</string>
     <string name="player_prev">Previous</string>
@@ -570,4 +570,7 @@
     <string name="web_kind_script">Script</string>
     <string name="web_kind_archive">Archive</string>
     <string name="web_preview">Preview</string>
+    <string name="settings_orientation">Screen orientation</string>
+    <string name="settings_orientation_portrait">Portrait (locked)</string>
+    <string name="settings_orientation_landscape">Landscape (locked)</string>
 </resources>
