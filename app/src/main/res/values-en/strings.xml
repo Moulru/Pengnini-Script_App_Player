@@ -507,6 +507,7 @@
     <string name="online_save_as">Saves as: %1$s</string>
     <string name="online_need_web">Needs the web view</string>
     <string name="online_not_found">Couldn\'t find a download link</string>
+    <string name="online_too_big">⚠ Resolution may be too high for this device</string>
     <string name="online_save_name">Save as</string>
     <string name="online_save_name_tip">Video and script are saved under this name so they pair automatically</string>
     <string name="online_get_script">Get script</string>

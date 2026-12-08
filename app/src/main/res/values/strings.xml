@@ -508,6 +508,7 @@
     <string name="online_save_as">저장: %1$s</string>
     <string name="online_need_web">웹에서 찾아야 해요</string>
     <string name="online_not_found">받을 주소를 못 찾았어요</string>
+    <string name="online_too_big">⚠ 이 기기에서 재생이 어려울 수 있는 해상도</string>
     <string name="online_save_name">저장 이름</string>
     <string name="online_save_name_tip">영상과 스크립트를 이 이름으로 저장해 자동으로 연결돼요</string>
     <string name="online_get_script">스크립트 받기</string>

@@ -90,6 +90,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.documentfile.provider.DocumentFile
 import coil.compose.AsyncImage
 import com.pengnini.app.R
+import com.pengnini.app.data.forum.DeviceVideo
 import com.pengnini.app.data.forum.Downloads
 import com.pengnini.app.data.forum.Forum
 import com.pengnini.app.data.forum.LinkState
@@ -689,6 +690,7 @@ private fun VideoRow(
     val m = option.media
     val host = m?.host ?: PostParser.hostOf(option.link.url)
     val title = m?.name?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: option.link.label.ifBlank { host }
+    val tooBig = remember(m?.quality) { (m?.quality ?: 0) > 0 && DeviceVideo.tooBig(m!!.quality) }
     val sub = listOfNotNull(
         m?.quality?.takeIf { it > 0 }?.let { "${it}p" },
         m?.size?.takeIf { it > 0 }?.let(::sizeText),
@@ -701,6 +703,8 @@ private fun VideoRow(
             Pairing.Status.READY -> null
         },
         saveAs?.let { stringResource(R.string.online_save_as, it) },
+        // 기기 디코더 한계를 넘는 해상도(8K VR 등)는 받기 전에 알린다.
+        stringResource(R.string.online_too_big).takeIf { tooBig },
     ).joinToString(" · ")
     FileRow(
         icon = Icons.Outlined.Movie,

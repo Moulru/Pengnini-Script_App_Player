@@ -127,6 +127,25 @@ object Downloads {
         }
         _doneTopics.value = runCatching { doneStore.readLines().mapNotNull { it.trim().toIntOrNull() }.toSet() }.getOrDefault(emptySet())
         list.maxOfOrNull { it.id }?.let { max -> lastId.updateAndGet { maxOf(it, max) } }
+        // 예전에 확장자가 떨어진 채 저장된 영상을 고친다(라이브러리에 안 잡히고 재생도 안 되던 파일).
+        if (list.any { it.state == State.DONE && it.fileName != null }) Online.scope.launch { runCatching { repairNames() } }
+    }
+
+    /** 다 받은 영상 중 저장소가 확장자를 떼어 버린 것('이름'만 남은 파일)을 원래 이름으로 고친다. */
+    private fun repairNames() {
+        _tasks.value.filter { it.state == State.DONE && it.fileName != null }.groupBy { it.folder }.forEach { (tree, ts) ->
+            val dir = folderOf(tree) ?: return@forEach
+            val files = dir.listFiles().associateBy { it.name.orEmpty() }
+            var fixed = false
+            ts.forEach { t ->
+                val want = t.fileName ?: return@forEach
+                if (files.containsKey(want)) return@forEach
+                val bare = files[t.base]?.takeIf { it.isFile } ?: return@forEach
+                fixName(dir, bare.uri, want)
+                fixed = true
+            }
+            if (fixed) scheduleRescan(tree)
+        }
     }
 
     /** 지금 받는 중이거나 기다리는 것이 있는지(알림 서비스가 내려가도 되는지). */

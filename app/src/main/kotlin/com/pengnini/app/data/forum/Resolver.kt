@@ -373,6 +373,8 @@ object Resolver {
 
     /** 이름·문구에서 해상도 읽기(1080p, _720.mp4, 4K…). */
     fun quality(s: String): Int {
+        // 5K·6K·8K(VR에 흔함)는 세로 줄 수로 맞춰 둔다 — 정렬과 '이 기기에서 재생 가능한지' 판단에 쓴다.
+        Regex("(?i)\\b([5-8])k\\b").find(s)?.groupValues?.get(1)?.toIntOrNull()?.let { return it * 540 }
         if (Regex("(?i)\\b(4k|uhd)\\b").containsMatchIn(s)) return 2160
         return Q_P.findAll(s).mapNotNull { it.groupValues[1].toIntOrNull() }.maxOrNull() ?: 0
     }
