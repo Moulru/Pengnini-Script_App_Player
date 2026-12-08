@@ -196,9 +196,21 @@ fun OnlineVideos(vm: ForumViewModel) {
                 // 닫힐 때(로그인 쿠키가 생겨 저절로 닫히거나 사용자가 닫거나) 로그인 상태를 다시 본다.
                 Browser.open(Browser.Request(url = Forum.BASE + "/login", login = true, onClose = { vm.onLoggedIn() }))
             }) { Text(stringResource(R.string.online_login)) }
+            Spacer(Modifier.height(Space.sm))
+            // 패스키·보안 키 2단계 인증은 앱 안 웹 화면에서 안 된다 — Chrome에서 승인하는 방식.
+            OutlinedButton(onClick = { vm.startKeyLogin() }) { Text(stringResource(R.string.online_key_login)) }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.online_key_login_tip),
+                fontSize = TextSize.caption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
         is ForumViewModel.Login.In -> TopicList(vm, onTags = { tagSheet = true; vm.loadTags() })
     }
+
+    KeyLoginDialog(vm)
 
     /** 웹 화면에서 찾기: 찾은 파일은 [base] 이름으로 받는다. */
     fun find(url: String, topic: Forum.Topic, base: String) {
@@ -955,6 +967,62 @@ private fun clock(sec: Long): String {
     val m = sec % 3600 / 60
     val s = sec % 60
     return if (h > 0) String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, s) else String.format(java.util.Locale.US, "%d:%02d", m, s)
+}
+
+/** Chrome으로 로그인: 코드를 보여 주고, Chrome에서 승인될 때까지 기다린다. */
+@Composable
+private fun KeyLoginDialog(vm: ForumViewModel) {
+    val st by vm.keyLogin.collectAsStateWithLifecycle()
+    if (st == ForumViewModel.KeyLogin.Idle) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    fun openBrowser(url: String, code: String) {
+        // 승인 화면에서 코드를 넣으라고 하면 바로 붙여 넣을 수 있게 복사해 둔다.
+        clipboard.setText(androidx.compose.ui.text.AnnotatedString(code))
+        runCatching {
+            context.startActivity(
+                android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url))
+                    .addCategory(android.content.Intent.CATEGORY_BROWSABLE)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.onFailure { vm.emit(ForumViewModel.Message(R.string.online_key_no_browser)) }
+    }
+    val waiting = st as? ForumViewModel.KeyLogin.Waiting
+    // 코드를 받으면 한 번 자동으로 브라우저를 연다.
+    LaunchedEffect(waiting?.code) { waiting?.let { openBrowser(it.url, it.code) } }
+    AlertDialog(
+        onDismissRequest = {},
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false),
+        title = { Text(stringResource(R.string.online_key_login)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+                if (waiting == null) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp)) }
+                } else {
+                    Text(stringResource(R.string.online_key_steps))
+                    Text(
+                        waiting.code,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.online_key_waiting), fontSize = TextSize.support, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (waiting != null) {
+                TextButton(onClick = { openBrowser(waiting.url, waiting.code) }) { Text(stringResource(R.string.online_key_open)) }
+            }
+        },
+        dismissButton = { TextButton(onClick = { vm.cancelKeyLogin() }) { Text(stringResource(R.string.action_cancel)) } },
+    )
 }
 
 /** 계정·받을 폴더. */

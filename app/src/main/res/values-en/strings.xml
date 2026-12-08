@@ -463,6 +463,16 @@
     <string name="online_login_title">Forum sign-in required</string>
     <string name="online_login_desc">Free script posts are visible only after signing in. Sign in yourself in the in-app web view; the app only reuses that session (your password is never stored by the app).</string>
     <string name="online_login">Sign in</string>
+    <string name="online_key_login">Sign in with Chrome (passkey / security key)</string>
+    <string name="online_key_login_tip">If your two-factor login uses a passkey or security key, the in-app web view can\'t sign in. With this option you sign in and approve in Chrome (the app only gets a read-only key).</string>
+    <string name="online_key_steps">Sign in in Chrome, check that the code shown there matches the one below, and approve. If asked for the code, paste it (it\'s copied).</string>
+    <string name="online_key_waiting">Waiting for approval… you\'ll be signed in automatically</string>
+    <string name="online_key_open">Open Chrome again</string>
+    <string name="online_key_done">Signed in</string>
+    <string name="online_key_denied">The request was denied</string>
+    <string name="online_key_expired">The code expired. Please try again</string>
+    <string name="online_key_failed">Couldn\'t get a sign-in code: %1$s</string>
+    <string name="online_key_no_browser">No browser available to open</string>
     <string name="online_login_tip">This screen closes by itself once you are signed in</string>
     <string name="online_logout">Sign out</string>
     <string name="online_account">Account &amp; folder</string>

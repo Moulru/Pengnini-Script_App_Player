@@ -57,7 +57,10 @@ object Forum {
     val headers = Interceptor { chain ->
         val req = chain.request()
         if (isForumHost(req.url.host)) {
-            chain.proceed(req.newBuilder().header("User-Agent", userAgent).build())
+            val b = req.newBuilder().header("User-Agent", userAgent)
+            // Chrome으로 로그인했으면(사용자 API 키) 그 키를 붙인다. 이 게시판 주소에만.
+            ForumAuth.key()?.let { b.header("User-Api-Key", it).header("User-Api-Client-Id", ForumAuth.clientId()) }
+            chain.proceed(b.build())
         } else {
             chain.proceed(req)
         }
@@ -100,8 +103,19 @@ object Forum {
     suspend fun currentUser(): String? = try {
         get("/session/current.json").obj("current_user")?.str("username")
     } catch (e: HttpError) {
-        if (e.code == 404 || e.code == 403) null else throw e
+        when {
+            // 게시판에서 폐기되거나 만료된 키는 모든 요청을 거절당하게 만든다 — 지우고 쿠키 로그인으로 다시 본다.
+            (e.code == 401 || e.code == 403) && ForumAuth.hasKey() -> {
+                ForumAuth.clear()
+                currentUser()
+            }
+            e.code == 404 || e.code == 403 -> null
+            else -> throw e
+        }
     }
+
+    /** 지금 로그인이 Chrome 로그인(사용자 API 키)인지. */
+    fun keyLogin(): Boolean = ForumAuth.hasKey()
 
     // ---- 분류 ----
 

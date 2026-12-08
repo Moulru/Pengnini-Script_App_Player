@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.pengnini.app.Container
 import com.pengnini.app.data.forum.Downloads
 import com.pengnini.app.data.forum.Forum
+import com.pengnini.app.data.forum.ForumAuth
 import com.pengnini.app.data.forum.LinkState
 import com.pengnini.app.data.forum.Resolver
 import com.pengnini.app.data.forum.VideoLinks
@@ -63,6 +64,15 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
     data class Message(val text: Int, val arg: String = "", val action: Int? = null, val retry: (() -> Unit)? = null)
 
     val login = MutableStateFlow<Login>(Login.Checking)
+
+    /** Chrome으로 로그인(기기 코드) 진행 상태. */
+    sealed interface KeyLogin {
+        data object Idle : KeyLogin
+        data object Starting : KeyLogin
+        data class Waiting(val code: String, val url: String) : KeyLogin
+    }
+    val keyLogin = MutableStateFlow<KeyLogin>(KeyLogin.Idle)
+    private var keyJob: Job? = null
     val sort = MutableStateFlow(Forum.Sort.LATEST)
     val include = MutableStateFlow<List<String>>(emptyList())
     val exclude = MutableStateFlow<List<String>>(emptyList())
@@ -114,7 +124,64 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
         checkLogin()
     }
 
+    /**
+     * 패스키·보안 키로 2단계 인증을 거는 계정은 앱 안 웹 화면에서 로그인할 수 없다(웹 화면이 패스키를 못 씀).
+     * 코드를 받아 Chrome에서 승인하게 하고, 승인될 때까지 기다린다.
+     */
+    fun startKeyLogin() {
+        keyJob?.cancel()
+        keyLogin.value = KeyLogin.Starting
+        keyJob = viewModelScope.launch {
+            val d = try {
+                ForumAuth.start()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                keyLogin.value = KeyLogin.Idle
+                emit(Message(com.pengnini.app.R.string.online_key_failed, e.message ?: e.javaClass.simpleName))
+                return@launch
+            }
+            keyLogin.value = KeyLogin.Waiting(d.userCode, d.url)
+            while (true) {
+                kotlinx.coroutines.delay(d.intervalMs)
+                val r = try {
+                    ForumAuth.poll(d)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // 잠깐 끊긴 연결·요청 한도는 다음 차례에 다시 묻는다. 만료는 poll이 알려 준다.
+                    if (System.currentTimeMillis() > d.expiresAt) ForumAuth.Poll.Expired else ForumAuth.Poll.Pending
+                }
+                when (r) {
+                    ForumAuth.Poll.Pending -> continue
+                    ForumAuth.Poll.Done -> {
+                        keyLogin.value = KeyLogin.Idle
+                        emit(Message(com.pengnini.app.R.string.online_key_done))
+                        checkLogin()
+                    }
+                    ForumAuth.Poll.Denied -> {
+                        keyLogin.value = KeyLogin.Idle
+                        emit(Message(com.pengnini.app.R.string.online_key_denied))
+                    }
+                    ForumAuth.Poll.Expired -> {
+                        keyLogin.value = KeyLogin.Idle
+                        emit(Message(com.pengnini.app.R.string.online_key_expired))
+                    }
+                }
+                break
+            }
+        }
+    }
+
+    fun cancelKeyLogin() {
+        keyJob?.cancel()
+        keyJob = null
+        keyLogin.value = KeyLogin.Idle
+    }
+
     fun logout() {
+        // Chrome 로그인 키는 앱에서 지우고 게시판에서도 폐기한다.
+        ForumAuth.signOut()
         Forum.logout()
         list.value = ListState()
         tags.value = null

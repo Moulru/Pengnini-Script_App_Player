@@ -464,6 +464,16 @@
     <string name="online_login_title">게시판 로그인이 필요해요</string>
     <string name="online_login_desc">무료 스크립트 글은 로그인해야 보여요. 앱 안 웹 화면에서 직접 로그인하면 앱은 그 로그인 상태만 이어서 씁니다(비밀번호는 앱에 저장되지 않음).</string>
     <string name="online_login">로그인</string>
+    <string name="online_key_login">Chrome으로 로그인 (패스키·보안 키)</string>
+    <string name="online_key_login_tip">2단계 인증에 패스키나 보안 키를 쓰면 앱 안 웹 화면에선 로그인할 수 없어요. 이 방법은 Chrome에서 로그인하고 승인만 하면 돼요(앱은 읽기 전용 키만 받아요).</string>
+    <string name="online_key_steps">Chrome에서 로그인한 뒤, 화면에 나오는 코드가 아래와 같은지 확인하고 승인해 주세요. 코드를 넣으라고 하면 붙여 넣으면 돼요(복사해 뒀어요).</string>
+    <string name="online_key_waiting">승인을 기다리는 중… 승인하면 저절로 로그인돼요</string>
+    <string name="online_key_open">Chrome 다시 열기</string>
+    <string name="online_key_done">로그인했어요</string>
+    <string name="online_key_denied">승인이 거절됐어요</string>
+    <string name="online_key_expired">코드 시간이 지났어요. 다시 시도해 주세요</string>
+    <string name="online_key_failed">로그인 코드를 받지 못했어요: %1$s</string>
+    <string name="online_key_no_browser">열 수 있는 브라우저가 없어요</string>
     <string name="online_login_tip">로그인을 마치면 이 화면은 저절로 닫혀요</string>
     <string name="online_logout">로그아웃</string>
     <string name="online_account">계정·받을 폴더</string>
