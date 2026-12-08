@@ -248,13 +248,19 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 이번 실행 동안 찾아 둔 링크(같은 글을 다시 열면 바로 보이게). 실패는 남기지 않는다. */
     private val linkCache = HashMap<String, LinkState>()
+    private val MAX_RESOLVE = 30
     private var resolveJob: Job? = null
 
     /** 글의 영상 링크들을 바로 받을 수 있는 주소로 바꿔 둔다 — 받기 버튼만 눌러도 받아지게. */
     private fun resolveLinks(topicId: Int, urls: List<String>) {
-        val targets = urls.filter { !VideoLinks.paid(it) && !VideoLinks.unlikely(it) }.distinct().take(12)
+        val all = urls.filter { !VideoLinks.paid(it) && !VideoLinks.unlikely(it) }.distinct()
+        val targets = all.take(MAX_RESOLVE)
         if (targets.isEmpty()) return
-        setLinks(topicId) { m -> m + targets.associateWith { linkCache[it] ?: LinkState.Resolving } }
+        // 너무 많으면 앞쪽만 미리 찾고, 나머지는 '찾는 중'에 영영 머물지 않게 브라우저로 열도록 둔다.
+        val rest = all.drop(MAX_RESOLVE)
+        setLinks(topicId) { m ->
+            m + targets.associateWith { linkCache[it] ?: LinkState.Resolving } + rest.associateWith { linkCache[it] ?: LinkState.Browser }
+        }
         resolveJob = viewModelScope.launch {
             val gate = Semaphore(3)
             targets.filter { linkCache[it] == null }.forEach { url ->
@@ -343,6 +349,11 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
     fun downloadAll(topicId: Int, title: String, picks: List<Pick>, needBrowser: Int) {
         val tree = folder.value
         viewModelScope.launch {
+            // 폴더가 없으면 영상만 줄에 들어가 줄줄이 실패하고 스크립트에서야 알려 줬다 — 먼저 확인한다.
+            if (!withContext(Dispatchers.IO) { Downloads.canWrite(tree) }) {
+                emit(Message(com.pengnini.app.R.string.dl_no_folder))
+                return@launch
+            }
             var videos = 0
             var scripts = 0
             var skipped = 0
@@ -391,6 +402,10 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         val tree = folder.value
         viewModelScope.launch {
+            if (!withContext(Dispatchers.IO) { Downloads.canWrite(tree) }) {
+                emit(Message(com.pengnini.app.R.string.dl_no_folder))
+                return@launch
+            }
             val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 Downloads.enqueue(topicId, title, base, url, tree, headers, overwrite, source, mega, quality, hint)
             }

@@ -395,6 +395,8 @@ private fun DetailSheet(
     val pickedScript = remember(t.id) { mutableStateMapOf<String, Int>() }
     val pickedVideo = remember(t.id) { mutableStateMapOf<String, String>() }
     var manual by remember(t.id) { mutableStateOf(false) }
+    val tasks by Downloads.tasks.collectAsStateWithLifecycle()
+    val folder by vm.folder.collectAsStateWithLifecycle()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier
@@ -404,20 +406,35 @@ private fun DetailSheet(
             verticalArrangement = Arrangement.spacedBy(Space.md),
         ) {
             val img = state.data?.image ?: t.image
-            if (img != null) {
-                AsyncImage(
-                    model = img,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Tone.s1),
-                )
+            val meta = listOf(metaOf(t), t.created.take(10)).filter { it.isNotBlank() }.joinToString(" · ")
+            // 가로 화면에선 16:9 그림이 화면을 다 덮어 받기 버튼이 한참 아래로 밀렸다 — 그림을 옆에 작게 둔다.
+            val wide = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            if (wide && img != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+                    AsyncImage(
+                        model = img,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.width(220.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Tone.s1),
+                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                        Text(t.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(meta, fontSize = TextSize.support, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            } else {
+                if (img != null) {
+                    AsyncImage(
+                        model = img,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Tone.s1),
+                    )
+                }
+                Text(t.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(meta, fontSize = TextSize.support, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(t.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(
-                listOf(metaOf(t), t.created.take(10)).filter { it.isNotBlank() }.joinToString(" · "),
-                fontSize = TextSize.support,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             if (t.tags.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     t.tags.forEach { tag ->
@@ -509,6 +526,8 @@ private fun DetailSheet(
                                 onAll(listOf(ForumViewModel.Pick(nameOf(e), scriptsOf(e), m)), if (o != null && m == null) 1 else 0)
                             },
                             onFindWeb = { o -> onFind(nameOf(e), o.link.url) },
+                            // 이 항목 이름으로 받는 중이거나 받은 영상(가장 최근 것).
+                            task = nameOf(e).let { n -> tasks.lastOrNull { it.base == n && it.folder == folder } },
                         )
                     }
                     if (d.scripts.isEmpty() && d.archives.isEmpty() && entries.all { it.scripts.isEmpty() }) Note(stringResource(R.string.online_no_script))
@@ -582,6 +601,7 @@ private fun EntryCard(
     onGetVideo: (Pairing.Option) -> Unit,
     onGetBoth: () -> Unit,
     onFindWeb: (Pairing.Option) -> Unit,
+    task: Downloads.Task? = null,
 ) {
     var scriptMenu by remember { mutableStateOf(false) }
     Column(
@@ -699,6 +719,33 @@ private fun EntryCard(
         if (video?.status == Pairing.Status.READY || video?.status == Pairing.Status.FAILED) {
             TextButton(onClick = { onFindWeb(video) }, contentPadding = PaddingValues(horizontal = 4.dp)) {
                 Text(stringResource(R.string.online_find_web_alt), fontSize = TextSize.caption)
+            }
+        }
+        // 받기를 누른 뒤 어떻게 되고 있는지 — 받기 목록을 열지 않아도 여기서 보인다.
+        if (task != null) {
+            val failed = task.state == Downloads.State.FAILED
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (task.state == Downloads.State.RUNNING || task.state == Downloads.State.PAUSED) {
+                    if (task.total > 0) {
+                        LinearProgressIndicator(
+                            progress = { (task.done.toFloat() / task.total).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else if (task.state == Downloads.State.RUNNING) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                }
+                Text(
+                    stateText(task),
+                    fontSize = TextSize.caption,
+                    color = when {
+                        failed -> MaterialTheme.colorScheme.error
+                        task.state == Downloads.State.DONE -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -863,12 +910,39 @@ private fun stateText(t: Downloads.Task): String {
     val size = if (t.total > 0) "${mb(t.done)} / ${mb(t.total)}" else if (t.done > 0) mb(t.done) else ""
     return when (t.state) {
         Downloads.State.QUEUED -> stringResource(R.string.dl_state_queued)
-        Downloads.State.RUNNING -> listOf(stringResource(R.string.dl_state_running), size).filter { it.isNotEmpty() }.joinToString(" · ")
+        Downloads.State.RUNNING -> {
+            // 속도와 남은 시간(전체 크기를 알 때만).
+            val rate = if (t.speed > 0) {
+                val left = if (t.total > t.done) (t.total - t.done) / t.speed else -1
+                if (left >= 0) stringResource(R.string.dl_speed_eta, mb(t.speed), clock(left)) else "${mb(t.speed)}/s"
+            } else ""
+            listOf(stringResource(R.string.dl_state_running), size, rate).filter { it.isNotEmpty() }.joinToString(" · ")
+        }
         Downloads.State.PAUSED -> listOf(stringResource(R.string.dl_state_paused), size).filter { it.isNotEmpty() }.joinToString(" · ")
         Downloads.State.DONE -> stringResource(R.string.dl_state_done)
-        Downloads.State.FAILED -> if (t.error == Downloads.ERR_NOT_VIDEO) stringResource(R.string.dl_not_video)
-        else stringResource(R.string.dl_state_failed, t.error.orEmpty())
+        Downloads.State.FAILED -> errorText(t.error)
     }
+}
+
+/** 받기 오류를 알아듣기 쉬운 말로. 모르는 오류는 그대로 보여 준다. */
+@Composable
+private fun errorText(e: String?): String {
+    val code = e?.removePrefix("HTTP ")?.toIntOrNull()
+    return when {
+        e == Downloads.ERR_NOT_VIDEO -> stringResource(R.string.dl_not_video)
+        e == Downloads.ERR_FOLDER -> stringResource(R.string.dl_err_folder)
+        e == Downloads.ERR_NETWORK -> stringResource(R.string.dl_err_network)
+        code in setOf(401, 403, 404, 410, 498) -> stringResource(R.string.dl_err_expired, code!!)
+        code in setOf(429, 509) -> stringResource(R.string.dl_err_limit)
+        else -> stringResource(R.string.dl_state_failed, e.orEmpty())
+    }
+}
+
+private fun clock(sec: Long): String {
+    val h = sec / 3600
+    val m = sec % 3600 / 60
+    val s = sec % 60
+    return if (h > 0) String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, s) else String.format(java.util.Locale.US, "%d:%02d", m, s)
 }
 
 /** 계정·받을 폴더. */

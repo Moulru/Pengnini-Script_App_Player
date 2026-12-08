@@ -605,7 +605,9 @@ private fun FoundPanel(
     Surface(
         color = Tone.s1,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        modifier = Modifier.fillMaxWidth(),
+        // 가로 화면(높이가 낮음)에서 목록 380dp + 머리글이 화면을 넘어 위쪽 닫기 버튼이 잘렸다.
+        modifier = Modifier.fillMaxWidth()
+            .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.85f).dp),
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -627,7 +629,7 @@ private fun FoundPanel(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(end = 8.dp, bottom = 6.dp),
             )
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(list, key = { it.media.url }) { f ->
                     val m = f.media
                     Row(

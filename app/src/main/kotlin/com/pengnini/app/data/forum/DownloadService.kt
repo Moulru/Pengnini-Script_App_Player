@@ -21,11 +21,15 @@ class DownloadService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         channel(this)
-        val noti = build(this, getString(R.string.dl_preparing), -1, -1, 0)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTI_ID, noti, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(NOTI_ID, noti)
+        // 앞으로 띄우는 건 처음 시작(startForegroundService)일 때만. 정지·모두 멈춤 요청마다 띄우면
+        // 진행 알림이 '준비 중'으로 잠깐 바뀌었다 돌아오며 깜박였다.
+        if (intent?.action == null) {
+            val noti = build(this, getString(R.string.dl_preparing), -1, -1, 0, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTI_ID, noti, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            } else {
+                startForeground(NOTI_ID, noti)
+            }
         }
         when (intent?.action) {
             ACTION_STOP -> {
@@ -50,6 +54,7 @@ class DownloadService : Service() {
     companion object {
         private const val CHANNEL_ID = "pengnini_downloads"
         private const val NOTI_ID = 7
+        private const val DONE_ID = 8
         private const val ACTION_STOP = "stop"
         private const val ACTION_PAUSE_ALL = "pause_all"
 
@@ -63,7 +68,7 @@ class DownloadService : Service() {
             }
         }
 
-        private fun build(ctx: Context, title: String, done: Long, total: Long, queued: Int): Notification {
+        private fun build(ctx: Context, title: String, done: Long, total: Long, queued: Int, speed: Long): Notification {
             val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
                 PendingIntent.getActivity(ctx, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             }
@@ -78,6 +83,10 @@ class DownloadService : Service() {
                     if (isNotEmpty()) append(" · ")
                     append(mb(done))
                     if (total > 0) append(" / ").append(mb(total))
+                }
+                if (speed > 0) {
+                    if (isNotEmpty()) append(" · ")
+                    append(mb(speed)).append("/s")
                 }
                 if (queued > 0) {
                     if (isNotEmpty()) append(" · ")
@@ -110,10 +119,37 @@ class DownloadService : Service() {
             runCatching { ctx.startService(Intent(ctx, DownloadService::class.java).setAction(ACTION_STOP)) }
         }
 
-        fun progress(ctx: Context, title: String, done: Long, total: Long, queued: Int) {
+        fun progress(ctx: Context, title: String, done: Long, total: Long, queued: Int, speed: Long = 0) {
             channel(ctx)
             runCatching {
-                ctx.getSystemService(NotificationManager::class.java).notify(NOTI_ID, build(ctx, title, done, total, queued))
+                ctx.getSystemService(NotificationManager::class.java).notify(NOTI_ID, build(ctx, title, done, total, queued, speed))
+            }
+        }
+
+        /** 줄이 다 비었을 때: 받은 개수·실패 개수를 눌러서 지울 수 있는 알림으로 남긴다. */
+        fun finished(ctx: Context, ok: Int, failed: Int) {
+            channel(ctx)
+            runCatching {
+                val c = com.pengnini.app.withAppLocale(ctx)
+                val open = c.packageManager.getLaunchIntentForPackage(c.packageName)?.let {
+                    PendingIntent.getActivity(c, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                }
+                val text = buildString {
+                    if (ok > 0) append(c.getString(R.string.dl_finished_ok, ok))
+                    if (failed > 0) {
+                        if (isNotEmpty()) append(" · ")
+                        append(c.getString(R.string.dl_finished_failed, failed))
+                    }
+                }
+                val n = NotificationCompat.Builder(c, CHANNEL_ID)
+                    .setSmallIcon(if (failed > 0) android.R.drawable.stat_notify_error else android.R.drawable.stat_sys_download_done)
+                    .setContentTitle(c.getString(R.string.dl_finished_title))
+                    .setContentText(text)
+                    .setContentIntent(open)
+                    .setAutoCancel(true)
+                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .build()
+                c.getSystemService(NotificationManager::class.java).notify(DONE_ID, n)
             }
         }
     }

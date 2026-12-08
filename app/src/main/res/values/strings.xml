@@ -531,6 +531,14 @@
     <string name="dl_script_saved">%1$s 저장했어요</string>
     <string name="dl_script_saved_single">%1$s 저장했어요 (기본 축만 남겨 단일 축으로 바꿈)</string>
     <string name="dl_script_invalid">쓸 수 있는 스크립트를 찾지 못했어요</string>
+    <string name="dl_err_folder">받을 폴더에 쓸 수 없어요. 폴더를 다시 골라 주세요</string>
+    <string name="dl_err_expired">받기 주소가 만료됐거나 거절됐어요 (HTTP %1$d). 다시 찾아 주세요</string>
+    <string name="dl_err_limit">올린 곳의 받기 한도에 걸렸어요. 잠시 뒤 다시 시도해 주세요</string>
+    <string name="dl_err_network">연결이 끊겼어요. 다시 시도하면 받은 곳부터 이어받아요</string>
+    <string name="dl_speed_eta">%1$s/s · 남은 시간 %2$s</string>
+    <string name="dl_finished_title">받기 끝</string>
+    <string name="dl_finished_ok">%1$d개 받음</string>
+    <string name="dl_finished_failed">%1$d개 실패</string>
     <string name="dl_failed">받지 못했어요: %1$s</string>
     <string name="dl_exists">이미 있는 파일이에요: %1$s</string>
     <string name="dl_overwrite">덮어쓰기</string>

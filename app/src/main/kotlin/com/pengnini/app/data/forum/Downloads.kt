@@ -60,6 +60,8 @@ object Downloads {
         val quality: Int = 0,
         /** 원래 파일 이름(확장자 판단용). */
         val hint: String? = null,
+        /** 받는 속도(바이트/초). 화면 표시용이라 저장하지 않는다. */
+        @kotlinx.serialization.Transient val speed: Long = 0,
     )
 
     @Serializable
@@ -89,6 +91,19 @@ object Downloads {
     private val rescans = ConcurrentHashMap<String, Job>()
     @Volatile private var loaded = false
 
+    /**
+     * 작업 번호. 시각으로 만들되 앞 번호보다 반드시 크게 — '전체 받기'처럼 한순간에 여러 개를 넣으면
+     * 같은 번호가 생겨 멈춤·지우기가 엉뚱한 항목까지 건드렸다.
+     */
+    private val lastId = java.util.concurrent.atomic.AtomicLong(0)
+    private fun newId(): Long {
+        while (true) {
+            val prev = lastId.get()
+            val next = maxOf(System.currentTimeMillis(), prev + 1)
+            if (lastId.compareAndSet(prev, next)) return next
+        }
+    }
+
     /** 파일 쓰기는 한 줄로 — 겹쳐 쓰다 파일이 깨지지 않게. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private val io = Dispatchers.IO.limitedParallelism(1)
@@ -111,6 +126,7 @@ object Downloads {
             if (clean.state == State.RUNNING || clean.state == State.QUEUED) clean.copy(state = State.PAUSED) else clean
         }
         _doneTopics.value = runCatching { doneStore.readLines().mapNotNull { it.trim().toIntOrNull() }.toSet() }.getOrDefault(emptySet())
+        list.maxOfOrNull { it.id }?.let { max -> lastId.updateAndGet { maxOf(it, max) } }
     }
 
     /** 지금 받는 중이거나 기다리는 것이 있는지(알림 서비스가 내려가도 되는지). */
@@ -151,7 +167,10 @@ object Downloads {
     }
 
     private fun folderOf(tree: String): DocumentFile? =
-        runCatching { DocumentFile.fromTreeUri(app, Uri.parse(tree)) }.getOrNull()?.takeIf { it.canWrite() }
+        if (tree.isEmpty()) null else runCatching { DocumentFile.fromTreeUri(app, Uri.parse(tree)) }.getOrNull()?.takeIf { it.canWrite() }
+
+    /** 받을 폴더에 쓸 수 있는지(폴더가 지워졌거나 권한이 풀렸으면 false). IO 스레드에서. */
+    fun canWrite(tree: String): Boolean = folderOf(tree) != null
 
     /** [base].영상확장자 파일이 이미 있으면 그 이름. 폴더를 훑으므로 IO 스레드에서 부른다. */
     fun existingVideo(tree: String, base: String): String? {
@@ -285,7 +304,7 @@ object Downloads {
         }
         if (!overwrite && existingVideo(tree, base) != null) return Added.EXISTS
         val t = Task(
-            id = System.currentTimeMillis(),
+            id = newId(),
             topicId = topicId,
             title = title,
             base = base,
@@ -361,6 +380,8 @@ object Downloads {
             if (worker != null) return
             worker = Online.scope.launch {
                 DownloadService.start(app)
+                var ok = 0
+                var failed = 0
                 while (true) {
                     // 할 일이 없음을 확인하고 일꾼을 비우는 것까지 한 번에 — 그 사이 들어온 일을 놓치지 않게.
                     val next = synchronized(lock) {
@@ -375,8 +396,15 @@ object Downloads {
                         current = null
                         currentId = 0
                     }
+                    when (_tasks.value.firstOrNull { it.id == next.id }?.state) {
+                        State.DONE -> ok++
+                        State.FAILED -> failed++
+                        else -> Unit
+                    }
                 }
                 DownloadService.stop(app)
+                // 다 끝나면 진행 알림이 사라지므로, 몇 개 받았고 몇 개 실패했는지 알림으로 남긴다.
+                if (ok + failed > 0) DownloadService.finished(app, ok, failed)
             }
         }
     }
@@ -406,21 +434,34 @@ object Downloads {
                 save()
             }
             var attempt = 0
+            var retries = 0
             while (true) {
                 try {
                     transfer(t, part, have)?.let { t = it }
                     break
                 } catch (e: Exception) {
+                    // 멈춤·지우기로 끊긴 연결은 다시 붙지 않는다.
+                    currentCoroutineContext().ensureActive()
+                    if (id == pausing || id == removing) throw e
                     // 받기 주소가 만료된 듯하면(거절·페이지가 옴) 원래 링크에서 한 번 다시 찾아 이어받는다.
                     val expired = e is NotVideo || (e is HttpStatus && e.code in setOf(401, 403, 404, 410, 498))
                     val src = t.source
-                    if (!expired || src == null || attempt++ > 0 || t.url.startsWith("mega:")) throw e
-                    currentCoroutineContext().ensureActive()
-                    val again = withContext(Dispatchers.IO) { Resolver.refind(src, null, t.quality, t.hint) } ?: throw e
-                    t = t.copy(url = again.url, headers = again.referer?.let { mapOf("Referer" to it) } ?: t.headers)
-                    val nt = t
-                    edit(t.id) { it.copy(url = nt.url, headers = nt.headers) }
-                    save()
+                    if (expired && src != null && attempt++ == 0 && !t.url.startsWith("mega:")) {
+                        val again = withContext(Dispatchers.IO) { Resolver.refind(src, null, t.quality, t.hint) } ?: throw e
+                        t = t.copy(url = again.url, headers = again.referer?.let { mapOf("Referer" to it) } ?: t.headers)
+                        val nt = t
+                        edit(t.id) { it.copy(url = nt.url, headers = nt.headers) }
+                        save()
+                        have = part.length()
+                        continue
+                    }
+                    // 잠깐 끊긴 연결·서버 오류는 몇 번 기다렸다 받은 곳부터 저절로 이어받는다(실패로 멈추지 않게).
+                    val transient = (e is IOException && e !is HttpStatus && e !is NotVideo) ||
+                        (e is HttpStatus && e.code in setOf(408, 429, 500, 502, 503, 504))
+                    if (!transient || retries >= MAX_RETRIES) throw e
+                    retries++
+                    edit(t.id) { it.copy(speed = 0) }
+                    delay(3000L * retries)
                     have = part.length()
                 }
             }
@@ -432,7 +473,7 @@ object Downloads {
                     ?: if (part.renameTo(finalName)) part.uri else null
                 if (renamed == null) throw IOException("rename")
             }
-            edit(t.id) { it.copy(state = State.DONE, part = null, error = null) }
+            edit(t.id) { it.copy(state = State.DONE, part = null, error = null, speed = 0) }
             markDone(t.topicId)
             save()
             scheduleRescan(t.folder)
@@ -448,11 +489,13 @@ object Downloads {
                 _tasks.update { l -> l.filterNot { it.id == id } }
             } else {
                 if (id == pausing) pausing = 0
-                edit(id) { it.copy(state = State.PAUSED) }
+                edit(id) { it.copy(state = State.PAUSED, speed = 0) }
             }
             save()
         }
     }
+
+    private const val MAX_RETRIES = 4
 
     class HttpStatus(val code: Int) : IOException("HTTP $code")
 
@@ -494,7 +537,9 @@ object Downloads {
                             app.contentResolver.openOutputStream(part.uri, if (append) "wa" else "wt")!!.use { out ->
                                 r.body!!.byteStream().use { input ->
                                     val buf = ByteArray(256 * 1024)
-                                    var last = 0L
+                                    var last = System.currentTimeMillis()
+                                    var lastDone = have
+                                    var speed = 0L
                                     var done = have
                                     while (true) {
                                         coroutineContext.ensureActive()
@@ -503,11 +548,16 @@ object Downloads {
                                         if (cipher != null) out.write(cipher.update(buf, 0, n)) else out.write(buf, 0, n)
                                         done += n
                                         val now = System.currentTimeMillis()
-                                        if (now - last > 500) {
+                                        if (now - last > 1000) {
+                                            // 1초마다 속도(바로 앞 값과 섞어 덜 출렁이게).
+                                            val instant = (done - lastDone) * 1000 / (now - last)
+                                            speed = if (speed == 0L) instant else (speed * 2 + instant) / 3
                                             last = now
+                                            lastDone = done
                                             val d = done
-                                            edit(t.id) { it.copy(done = d) }
-                                            DownloadService.progress(app, t.title, d, total, queued())
+                                            val sp = speed
+                                            edit(t.id) { it.copy(done = d, speed = sp) }
+                                            DownloadService.progress(app, t.fileName ?: t.base, d, total, queued(), sp)
                                         }
                                     }
                                     edit(t.id) { it.copy(done = done) }
@@ -527,12 +577,24 @@ object Downloads {
             _tasks.value.firstOrNull { it.id == id }?.let { dropPart(it) }
             edit(id) { it.copy(state = State.FAILED, error = ERR_NOT_VIDEO, part = null, done = 0) }
         } else {
-            edit(id) { it.copy(state = State.FAILED, error = e.message ?: e.javaClass.simpleName) }
+            edit(id) { it.copy(state = State.FAILED, error = errorCode(e), speed = 0) }
         }
         save()
     }
 
     const val ERR_NOT_VIDEO = "not_video"
+    const val ERR_FOLDER = "folder"
+    const val ERR_NETWORK = "network"
+
+    /** 화면에서 알아듣기 쉬운 말로 바꿀 수 있게 오류를 몇 가지로 나눠 둔다(HTTP는 'HTTP 403' 그대로). */
+    private fun errorCode(e: Exception): String = when {
+        e is HttpStatus -> e.message.orEmpty()
+        e.message == "folder" -> ERR_FOLDER
+        e is java.net.UnknownHostException || e is java.net.SocketTimeoutException ||
+            e is java.net.ConnectException || e is javax.net.ssl.SSLException -> ERR_NETWORK
+        e is IOException && e.message.orEmpty().let { it.contains("reset", true) || it.contains("closed", true) || it.contains("unexpected end", true) } -> ERR_NETWORK
+        else -> e.message ?: e.javaClass.simpleName
+    }
 
     private class NotVideo : IOException("not video")
 

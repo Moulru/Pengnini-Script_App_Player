@@ -29,8 +29,14 @@ object PostParser {
             val text = Forum.unescape(m.groupValues[2].replace(tag, "")).trim()
             val url = Forum.absolute(href)
             if (!url.startsWith("http") || !seen.add(url)) return@forEach
-            val name = text.ifEmpty { fileName(url) }
-            val ext = extOf(name).ifEmpty { extOf(fileName(url)) }
+            val raw = text.ifEmpty { fileName(url) }
+            val ext = extOf(raw).ifEmpty { extOf(fileName(url)) }
+            // 글자가 '스크립트 받기'처럼 확장자 없이 적힌 파일 링크: 확장자가 빠진 이름으로 저장되거나
+            // 짝짓기가 어긋났다. 주소의 파일 이름을 쓰고, 포럼 첨부(짧은 주소는 이름이 무작위)면 글자 뒤에 확장자를 붙인다.
+            val name = if (extOf(raw).isEmpty() && (ext == "funscript" || ext in ARCHIVE_EXT)) {
+                if (url.contains("/uploads/short-url/") && text.isNotEmpty()) "$text.$ext"
+                else runCatching { java.net.URLDecoder.decode(fileName(url), "UTF-8") }.getOrDefault(fileName(url))
+            } else raw
             when {
                 ext == "funscript" -> scripts += Forum.FileLink(name, url)
                 ext in ARCHIVE_EXT && isForum(url) -> archives += Forum.FileLink(name, url)

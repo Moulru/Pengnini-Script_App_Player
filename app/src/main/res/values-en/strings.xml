@@ -530,6 +530,14 @@
     <string name="dl_script_saved">Saved %1$s</string>
     <string name="dl_script_saved_single">Saved %1$s (kept only the main axis)</string>
     <string name="dl_script_invalid">No usable script found</string>
+    <string name="dl_err_folder">Cannot write to the download folder. Choose it again</string>
+    <string name="dl_err_expired">The download link expired or was refused (HTTP %1$d). Find it again</string>
+    <string name="dl_err_limit">Hit the host\'s download limit. Try again later</string>
+    <string name="dl_err_network">Connection lost. Retry to resume where it stopped</string>
+    <string name="dl_speed_eta">%1$s/s · %2$s left</string>
+    <string name="dl_finished_title">Downloads finished</string>
+    <string name="dl_finished_ok">%1$d downloaded</string>
+    <string name="dl_finished_failed">%1$d failed</string>
     <string name="dl_failed">Download failed: %1$s</string>
     <string name="dl_exists">File already exists: %1$s</string>
     <string name="dl_overwrite">Overwrite</string>
