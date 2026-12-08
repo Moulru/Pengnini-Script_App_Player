@@ -27,7 +27,7 @@ object AppOrientation {
     const val PORTRAIT = "portrait"
     const val LANDSCAPE = "landscape"
 
-    private val base = MutableStateFlow(PORTRAIT)
+    private val base = MutableStateFlow(LANDSCAPE)
     private val overrides = MutableStateFlow<List<Pair<Any, String>>>(emptyList())
 
     /** 화면별로 마지막에 고른 방향. 앱을 켜 둔 동안만 기억한다(다음 영상도 같은 방향으로). */

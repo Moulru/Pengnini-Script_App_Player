@@ -1300,7 +1300,7 @@ private fun SystemContent() {
     val hw by prefs.hwAccel.collectAsStateWithLifecycle(initialValue = true)
     val lang by prefs.language.collectAsStateWithLifecycle(initialValue = "system")
     var langDialogOpen by remember { mutableStateOf(false) }
-    val orientation by prefs.orientation.collectAsStateWithLifecycle(initialValue = "portrait")
+    val orientation by prefs.orientation.collectAsStateWithLifecycle(initialValue = "landscape")
     var orientationDialogOpen by remember { mutableStateOf(false) }
     var clearedMessage by remember { mutableStateOf<String?>(null) }
     var resetDialogOpen by remember { mutableStateOf(false) }

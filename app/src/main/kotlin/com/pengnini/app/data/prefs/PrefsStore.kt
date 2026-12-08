@@ -77,8 +77,8 @@ class PrefsStore(context: Context) {
     val miniOnBack: Flow<Boolean> = pref { it[KEY_MINI_ON_BACK] ?: true }
     /** 영상 재생 중 홈으로 나가면 작은 창으로 계속 보기. */
     val pipAuto: Flow<Boolean> = pref { it[KEY_PIP_AUTO] ?: true }
-    /** 앱 화면 방향: portrait(세로) / landscape(가로). 기기 자동 회전과 상관없이 고정한다. */
-    val orientation: Flow<String> = pref { it[KEY_ORIENTATION] ?: "portrait" }
+    /** 앱 화면 방향: landscape(가로, 기본) / portrait(세로). 기기 자동 회전과 상관없이 고정한다. */
+    val orientation: Flow<String> = pref { it[KEY_ORIENTATION] ?: "landscape" }
 
     // 2.2 — 실험실: 온라인 영상(게시판에서 스크립트·영상 받기)
     val labForum: Flow<Boolean> = pref { it[KEY_LAB_FORUM] ?: false }
