@@ -250,6 +250,10 @@
     <string name="folder_videos_empty_sub">파일을 옮겼거나 지웠다면 폴더를 다시 스캔해 보세요</string>
     <string name="player_load_failed">영상을 불러올 수 없습니다</string>
     <string name="player_error">재생하지 못했어요</string>
+    <string name="player_error_decoder">이 기기가 이 영상의 해상도·코덱을 재생하지 못해요(예: 8K VR). 더 낮은 해상도로 받아 보세요</string>
+    <string name="player_error_format">지원하지 않는 영상 형식이에요</string>
+    <string name="player_error_broken">파일이 손상됐거나 덜 받아졌어요. 다시 받아 보세요</string>
+    <string name="player_error_file">파일을 찾을 수 없거나 열 권한이 없어요</string>
     <string name="library_video_count">영상 %1$d개</string>
 
     <!-- 2.0 -->

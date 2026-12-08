@@ -378,6 +378,38 @@ fun FullPlayer(controller: PlaybackController = Container.playback) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(stringResource(R.string.player_error), color = Color.White)
+                // 왜 안 되는지: 알기 쉬운 말 + 원래 오류 이름(문의·원인 찾기용).
+                val why = when {
+                    error!!.contains("EXCEEDS_CAPABILITIES") || error!!.contains("DECODER_INIT") ||
+                        error!!.contains("DECODER_QUERY") -> R.string.player_error_decoder
+                    error!!.contains("FORMAT_UNSUPPORTED") || error!!.contains("CONTAINER_UNSUPPORTED") -> R.string.player_error_format
+                    error!!.contains("MALFORMED") || error!!.contains("DECODING_FAILED") -> R.string.player_error_broken
+                    error!!.contains("FILE_NOT_FOUND") || error!!.contains("NO_PERMISSION") -> R.string.player_error_file
+                    else -> null
+                }
+                if (why != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(stringResource(why), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp))
+                }
+                // 영상 코덱·해상도(어떤 형식이라 안 되는지 바로 보이게).
+                val fmt = remember(error, exo) {
+                    exo?.currentTracks?.groups?.firstOrNull { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO }
+                        ?.takeIf { it.length > 0 }?.getTrackFormat(0)
+                }
+                val fmtText = fmt?.let { f ->
+                    listOfNotNull(
+                        f.sampleMimeType?.removePrefix("video/")?.uppercase(),
+                        f.codecs,
+                        if (f.width > 0 && f.height > 0) "${f.width}×${f.height}" else null,
+                        f.frameRate.takeIf { it > 0 }?.let { "${it.toInt()}fps" },
+                    ).joinToString(" · ")
+                }
+                Text(
+                    listOfNotNull(error!!.removePrefix("ERROR_CODE_"), fmtText?.takeIf { it.isNotEmpty() }).joinToString("\n"),
+                    color = Color.White.copy(alpha = 0.5f),
+                    fontSize = 11.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = { controller.retry() }) { Text(stringResource(R.string.action_retry)) }
             }

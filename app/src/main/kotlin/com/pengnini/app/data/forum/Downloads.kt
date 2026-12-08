@@ -561,6 +561,9 @@ object Downloads {
                                         }
                                     }
                                     edit(t.id) { it.copy(done = done) }
+                                    // 연결이 오류 없이 일찍 닫혀도(크기를 알 때) 덜 받은 파일을 '완료'로 넘기지 않는다 —
+                                    // 덜 받은 영상은 재생되지 않는다. 오류로 던지면 받은 곳부터 저절로 이어받는다.
+                                    if (total > 0 && done < total) throw IOException("unexpected end of stream")
                                 }
                             }
                         }

@@ -247,6 +247,10 @@
     <string name="folder_videos_empty_sub">If files were moved or deleted, try rescanning the folder</string>
     <string name="player_load_failed">Could not load this video</string>
     <string name="player_error">Playback failed</string>
+    <string name="player_error_decoder">This device can\'t decode this video\'s resolution or codec (e.g. 8K VR). Try a lower resolution</string>
+    <string name="player_error_format">This video format isn\'t supported</string>
+    <string name="player_error_broken">The file is damaged or incomplete. Try downloading it again</string>
+    <string name="player_error_file">The file can\'t be found or opened</string>
     <string name="library_video_count">%1$d videos</string>
 
     <!-- 2.0 -->
