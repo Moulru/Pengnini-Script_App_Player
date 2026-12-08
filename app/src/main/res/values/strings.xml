@@ -547,7 +547,9 @@
     <string name="plain_text">%1$s</string>
     <string name="online_resolving">영상 받을 주소 찾는 중… (%1$d개)</string>
     <string name="online_split_n">이 글은 영상·스크립트가 여러 개라 이름이 비슷한 것끼리 %1$d개 항목으로 나눴어요</string>
-    <string name="online_get_all">전체 받기 (%1$d개 항목 · 바로 받기 %2$d)</string>
+    <string name="online_get_all">전체 받기 (영상 %1$d · 스크립트 %2$d)</string>
+    <string name="online_get_all_web">웹에서 찾기 %1$d</string>
+    <string name="online_get_all_finding">찾는 중 %1$d</string>
     <string name="online_get_script_short">스크립트</string>
     <string name="online_get_video_short">영상</string>
     <string name="online_get_both">모두</string>
@@ -566,6 +568,7 @@
     <string name="dl_batch_skipped">이미 있거나 받는 중이라 건너뜀 %1$d</string>
     <string name="dl_batch_failed">실패 %1$d</string>
     <string name="dl_batch_browser">웹에서 찾아야 하는 영상 %1$d</string>
+    <string name="dl_batch_finding">아직 찾는 중이라 빠진 영상 %1$d (다 찾으면 다시 눌러 주세요)</string>
     <string name="web_forward">앞으로</string>
     <string name="web_reload">새로 고침</string>
     <string name="web_popup">새 창</string>

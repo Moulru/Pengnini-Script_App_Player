@@ -218,7 +218,7 @@ fun OnlineVideos(vm: ForumViewModel) {
             onScript = { base, files -> withFolder { vm.saveScript(d.topic.id, base, files) } },
             onMedia = { base, m -> withFolder { vm.saveMedia(d.topic.id, d.topic.title, base, m) } },
             onFind = { base, url -> find(url, d.topic, base) },
-            onAll = { picks, needBrowser -> withFolder { vm.downloadAll(d.topic.id, d.topic.title, picks, needBrowser) } },
+            onAll = { picks, needBrowser, finding -> withFolder { vm.downloadAll(d.topic.id, d.topic.title, picks, needBrowser, finding) } },
             onOpenPost = { base -> find(Forum.topicUrl(d.topic), d.topic, base) },
             onDismiss = { vm.closeDetail() },
         )
@@ -383,7 +383,7 @@ private fun DetailSheet(
     onScript: (String, List<Forum.FileLink>) -> Unit,
     onMedia: (String, Resolver.Media) -> Unit,
     onFind: (String, String) -> Unit,
-    onAll: (List<ForumViewModel.Pick>, Int) -> Unit,
+    onAll: (List<ForumViewModel.Pick>, Int, Int) -> Unit,
     onOpenPost: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -481,7 +481,12 @@ private fun DetailSheet(
                         }
                     }
                     if (entries.size > 1) {
+                        // 실제로 일어날 일과 같은 숫자로: 바로 받을 영상, 저장할 스크립트, 웹에서 찾아야 할 영상, 아직 찾는 중.
+                        // (전엔 '항목 수 · 바로 받기'만 보여서, 스크립트만 있는 항목이나 찾는 중인 영상이 어디로 가는지 알 수 없었다.)
                         val ready = entries.count { videoOf(it)?.status == Pairing.Status.READY }
+                        val scriptN = entries.count { it.scripts.isNotEmpty() }
+                        val finding = entries.count { videoOf(it)?.status == Pairing.Status.RESOLVING }
+                        val web = entries.count { e -> videoOf(e)?.status.let { it != null && it != Pairing.Status.READY && it != Pairing.Status.RESOLVING } }
                         Text(
                             stringResource(R.string.online_split_n, entries.size),
                             fontSize = TextSize.support,
@@ -492,14 +497,21 @@ private fun DetailSheet(
                                 val picks = entries.map { e ->
                                     ForumViewModel.Pick(nameOf(e), scriptsOf(e), videoOf(e)?.takeIf { it.status == Pairing.Status.READY }?.media)
                                 }
-                                val needBrowser = entries.count { e -> videoOf(e)?.let { it.status != Pairing.Status.READY } == true }
-                                onAll(picks, needBrowser)
+                                onAll(picks, web, finding)
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(Icons.Outlined.Download, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.online_get_all, entries.size, ready))
+                            Text(
+                                buildString {
+                                    append(stringResource(R.string.online_get_all, ready, scriptN))
+                                    if (web > 0) append(" · ").append(stringResource(R.string.online_get_all_web, web))
+                                    if (finding > 0) append(" · ").append(stringResource(R.string.online_get_all_finding, finding))
+                                },
+                                maxLines = 2,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
                         }
                     }
                     entries.forEach { e ->
@@ -523,7 +535,7 @@ private fun DetailSheet(
                             onGetBoth = {
                                 val o = videoOf(e)
                                 val m = o?.takeIf { it.status == Pairing.Status.READY }?.media
-                                onAll(listOf(ForumViewModel.Pick(nameOf(e), scriptsOf(e), m)), if (o != null && m == null) 1 else 0)
+                                onAll(listOf(ForumViewModel.Pick(nameOf(e), scriptsOf(e), m)), if (o != null && m == null) 1 else 0, 0)
                             },
                             onFindWeb = { o -> onFind(nameOf(e), o.link.url) },
                             // 이 항목 이름으로 받는 중이거나 받은 영상(가장 최근 것).

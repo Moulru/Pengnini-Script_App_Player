@@ -346,7 +346,7 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
      * 여러 항목을 한 번에: 영상은 받기 목록에 넣고 스크립트는 저장한다.
      * 이미 있는 파일은 덮어쓰지 않고 건너뛴다(한 번에 받을 때 확인 창이 줄줄이 뜨지 않게).
      */
-    fun downloadAll(topicId: Int, title: String, picks: List<Pick>, needBrowser: Int) {
+    fun downloadAll(topicId: Int, title: String, picks: List<Pick>, needBrowser: Int, finding: Int = 0) {
         val tree = folder.value
         viewModelScope.launch {
             // 폴더가 없으면 영상만 줄에 들어가 줄줄이 실패하고 스크립트에서야 알려 줬다 — 먼저 확인한다.
@@ -383,6 +383,7 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
                 if (skipped > 0) append(" · ").append(app.getString(com.pengnini.app.R.string.dl_batch_skipped, skipped))
                 if (failed > 0) append(" · ").append(app.getString(com.pengnini.app.R.string.dl_batch_failed, failed))
                 if (needBrowser > 0) append(" · ").append(app.getString(com.pengnini.app.R.string.dl_batch_browser, needBrowser))
+                if (finding > 0) append(" · ").append(app.getString(com.pengnini.app.R.string.dl_batch_finding, finding))
             }
             emit(Message(com.pengnini.app.R.string.plain_text, text))
         }

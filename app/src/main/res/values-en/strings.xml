@@ -546,7 +546,9 @@
     <string name="plain_text">%1$s</string>
     <string name="online_resolving">Finding download links… (%1$d)</string>
     <string name="online_split_n">This post has several videos and scripts, so they were split into %1$d items by matching names</string>
-    <string name="online_get_all">Download all (%1$d items · %2$d direct)</string>
+    <string name="online_get_all">Download all (%1$d videos · %2$d scripts)</string>
+    <string name="online_get_all_web">%1$d via web</string>
+    <string name="online_get_all_finding">%1$d still finding</string>
     <string name="online_get_script_short">Script</string>
     <string name="online_get_video_short">Video</string>
     <string name="online_get_both">Both</string>
@@ -565,6 +567,7 @@
     <string name="dl_batch_skipped">skipped %1$d (exists or queued)</string>
     <string name="dl_batch_failed">failed %1$d</string>
     <string name="dl_batch_browser">%1$d videos need the web view</string>
+    <string name="dl_batch_finding">%1$d videos skipped while still being found (tap again when done)</string>
     <string name="web_forward">Forward</string>
     <string name="web_reload">Reload</string>
     <string name="web_popup">New window</string>

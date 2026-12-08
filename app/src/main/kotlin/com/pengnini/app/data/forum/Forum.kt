@@ -216,8 +216,15 @@ object Forum {
 
     suspend fun detail(id: Int): Detail {
         val root = get("/t/$id.json")
-        val first = root.obj("post_stream")?.arr("posts")?.firstOrNull() as? JsonObject
+        val posts = root.obj("post_stream")?.arr("posts").orEmpty().mapNotNull { it as? JsonObject }
+        val first = posts.firstOrNull()
         val cooked = first?.str("cooked").orEmpty()
+        // 글쓴이가 뒤에 댓글로 올린 링크(새 버전·다른 해상도·빠진 스크립트 등)도 함께 본다.
+        // 처음 불러온 댓글(보통 20개) 안에서만, 남의 글을 인용한 부분은 빼고.
+        val op = first?.str("username")
+        val later = if (op == null) "" else posts.drop(1)
+            .filter { it.str("username") == op }
+            .joinToString("\n") { PostParser.stripQuotes(it.str("cooked").orEmpty()) }
         val topic = Topic(
             id = id,
             title = unescape(root.str("title") ?: root.str("fancy_title").orEmpty()),
@@ -229,7 +236,7 @@ object Forum {
             posts = root.int("posts_count") ?: 0,
             created = root.str("created_at").orEmpty(),
         )
-        return PostParser.parse(topic, cooked)
+        return PostParser.parse(topic, cooked, later)
     }
 
     fun topicUrl(t: Topic) = "$BASE/t/${t.slug.ifEmpty { "-" }}/${t.id}"
