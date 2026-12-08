@@ -1,5 +1,7 @@
 package com.pengnini.app.ui.folder
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.pengnini.app.ui.common.PageHeader
 import com.pengnini.app.ui.common.PrimaryButton
 import com.pengnini.app.ui.common.SquareButton
@@ -458,7 +460,7 @@ private fun AddFolderDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.folder_dialog_title)) },
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 FilledTonalButton(onClick = onAddLocal, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Outlined.CreateNewFolder, contentDescription = null)
                     Spacer(Modifier.width(8.dp))

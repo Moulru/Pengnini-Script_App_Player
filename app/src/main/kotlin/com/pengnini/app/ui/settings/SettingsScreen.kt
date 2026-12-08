@@ -1472,7 +1472,7 @@ private fun SliderDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     formatter(value.roundToInt()),
                     style = MaterialTheme.typography.headlineSmall,
@@ -1524,7 +1524,7 @@ private fun RangeSliderDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     formatter(range.start.roundToInt(), range.endInclusive.roundToInt()),
                     style = MaterialTheme.typography.headlineSmall,
@@ -1574,7 +1574,7 @@ private fun <T> RadioDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 options.forEach { (value, label) ->
                     Row(
                         modifier = Modifier
@@ -1701,7 +1701,7 @@ private fun OnlineSiteDialog(initial: String, onDismiss: () -> Unit, onConfirm: 
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_online_site)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     stringResource(R.string.settings_online_site_hint),
                     style = MaterialTheme.typography.bodySmall,
@@ -1739,7 +1739,7 @@ private fun HandyKeyDialog(
         onDismissRequest = onDismiss,
         title = { Text("Connection Key") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     stringResource(R.string.settings_handy_key_hint),
                     style = MaterialTheme.typography.bodySmall,

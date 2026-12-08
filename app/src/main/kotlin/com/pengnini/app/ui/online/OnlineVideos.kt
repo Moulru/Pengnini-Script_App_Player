@@ -778,7 +778,7 @@ private fun TagSheet(vm: ForumViewModel, onDismiss: () -> Unit) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(Space.xs),
                     verticalArrangement = Arrangement.spacedBy(Space.xs),
-                    modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                    modifier = Modifier.weight(1f, fill = false).heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                 ) {
                     shown.forEach { t ->
                         val inc = t.name in include
@@ -818,7 +818,7 @@ fun DownloadsSheet(vm: ForumViewModel, onDismiss: () -> Unit) {
                     modifier = Modifier.padding(vertical = Space.xl),
                 )
             }
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 560.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 560.dp)) {
                 items(tasks, key = { it.id }) { t ->
                     Column(Modifier.fillMaxWidth().padding(vertical = Space.sm)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -888,7 +888,7 @@ fun OnlineAccountDialog(vm: ForumViewModel, onDismiss: () -> Unit) {
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.settings_ok)) } },
         title = { Text(stringResource(R.string.online_account)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.md)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.md)) {
                 Text(
                     when (val l = login) {
                         is ForumViewModel.Login.In -> stringResource(R.string.online_logged_in_as, l.name)

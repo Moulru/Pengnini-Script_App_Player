@@ -1,5 +1,7 @@
 package com.pengnini.app.ui.online
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Bitmap
@@ -490,7 +492,7 @@ private fun BrowserScreen(req: Browser.Request) {
             onDismissRequest = { ask = null },
             title = { Text(stringResource(if (ok) R.string.web_ask_title else R.string.web_unsupported)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(m.name.ifEmpty { PostParser.fileName(m.url) }, fontWeight = FontWeight.Bold)
                     Text(
                         listOfNotNull(

@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -207,7 +208,9 @@ fun PengniniApp() {
         }
     }
 
-    val rail = usesRail()
+    val rail = com.pengnini.app.ui.common.usesSideNav()
+    // 휴대폰 가로(높이가 낮음)는 폭이 좁은 사이드바.
+    val railWidth = if (usesRail()) RAIL_WIDTH else RAIL_WIDTH_COMPACT
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomBar = barVisible && !rail
     val tabIndex = Tab.entries.indexOfFirst { backStackEntry?.destination?.isIn(it.route) == true }.coerceAtLeast(0)
@@ -222,7 +225,7 @@ fun PengniniApp() {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
-                    start = if (barVisible && rail) RAIL_WIDTH else 0.dp,
+                    start = if (barVisible && rail) railWidth else 0.dp,
                     bottom = if (bottomBar) BAR_HEIGHT + navBottom else 0.dp,
                 )
                 // 가로일 때 옆 내비게이션 바·노치 자리를 비운다(만화 뷰어는 검은 화면을 끝까지 쓰고 메뉴만 따로 비킨다).
@@ -367,7 +370,7 @@ fun PengniniApp() {
 
         if (barVisible) {
             if (rail) {
-                SideRail(tabIndex, { navController.navigateTab(it.route) }, Modifier.align(Alignment.CenterStart))
+                SideRail(tabIndex, railWidth, { navController.navigateTab(it.route) }, Modifier.align(Alignment.CenterStart))
             } else {
                 BottomTabs(tabIndex, navBottom, { navController.navigateTab(it.route) }, Modifier.align(Alignment.BottomCenter))
             }
@@ -385,29 +388,38 @@ fun PengniniApp() {
 }
 
 private val RAIL_WIDTH = 92.dp
+private val RAIL_WIDTH_COMPACT = 80.dp
 private val BAR_HEIGHT = 78.dp
 
 /** 가로 태블릿 왼쪽 메뉴. 선택 상자가 아이콘과 글자를 함께 덮고 위아래로 미끄러진다. */
 @Composable
-private fun SideRail(selected: Int, onSelect: (Tab) -> Unit, modifier: Modifier) {
+private fun SideRail(selected: Int, width: Dp, onSelect: (Tab) -> Unit, modifier: Modifier) {
     val pos by animateFloatAsState(selected.toFloat(), spring(0.72f, Spring.StiffnessMediumLow), label = "rail")
-    Row(modifier.windowInsetsPadding(com.pengnini.app.ui.common.SideSafeInsets.only(WindowInsetsSides.Start)).fillMaxHeight().width(RAIL_WIDTH)) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.weight(1f).fillMaxHeight().statusBarsPadding().navigationBarsPadding().padding(vertical = 14.dp),
-        ) {
-            Text("Pengnini", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Tone.text, letterSpacing = (-0.5).sp)
-            Spacer(Modifier.height(18.dp))
-            Box {
-                TabBox(Modifier.offset(x = 9.dp, y = 72.dp * pos + 3.dp))
-                Column {
-                    Tab.entries.forEachIndexed { i, tab ->
-                        TabItem(tab, i == selected, Modifier.size(RAIL_WIDTH - 1.dp, 72.dp)) { onSelect(tab) }
+    Row(modifier.windowInsetsPadding(com.pengnini.app.ui.common.SideSafeInsets.only(WindowInsetsSides.Start)).fillMaxHeight().width(width)) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().statusBarsPadding().navigationBarsPadding().padding(vertical = 10.dp)) {
+            // 휴대폰 가로는 높이가 낮아 탭 칸을 줄이고 앱 이름을 뺀다 — 그대로 두면 아래 탭이 화면 밖으로 밀렸다.
+            val n = Tab.entries.size
+            val dot = 24.dp
+            val title = maxHeight >= 72.dp * n + dot + 44.dp
+            val item = if (title) 72.dp else ((maxHeight - dot) / n).coerceIn(44.dp, 72.dp)
+            val compact = item < 60.dp
+            val boxW = minOf(72.dp, width - 14.dp)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxSize()) {
+                if (title) {
+                    Text("Pengnini", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Tone.text, letterSpacing = (-0.5).sp)
+                    Spacer(Modifier.height(18.dp))
+                }
+                Box {
+                    TabBox(Modifier.offset(x = (width - 1.dp - boxW) / 2, y = item * pos + 3.dp).size(boxW, item - 6.dp))
+                    Column {
+                        Tab.entries.forEachIndexed { i, tab ->
+                            TabItem(tab, i == selected, Modifier.size(width - 1.dp, item), compact = compact) { onSelect(tab) }
+                        }
                     }
                 }
+                Spacer(Modifier.weight(1f))
+                HandyStatusDot()
             }
-            Spacer(Modifier.weight(1f))
-            HandyStatusDot()
         }
         Box(Modifier.width(1.dp).fillMaxHeight().background(Tone.line))
     }
@@ -442,11 +454,11 @@ private fun BottomTabs(selected: Int, inset: Dp, onSelect: (Tab) -> Unit, modifi
 @Composable
 private fun TabBox(modifier: Modifier) {
     val shape = RoundedCornerShape(16.dp)
-    Box(modifier.size(72.dp, 66.dp).background(Tone.selected, shape).glassEdge(shape))
+    Box(modifier.sizeIn(minWidth = 72.dp, minHeight = 66.dp).background(Tone.selected, shape).glassEdge(shape))
 }
 
 @Composable
-private fun TabItem(tab: Tab, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun TabItem(tab: Tab, selected: Boolean, modifier: Modifier, compact: Boolean = false, onClick: () -> Unit) {
     val color by animateColorAsState(if (selected) Tone.text else Tone.text2.copy(alpha = 0.8f), label = "tab")
     Column(
         verticalArrangement = Arrangement.Center,
@@ -455,8 +467,8 @@ private fun TabItem(tab: Tab, selected: Boolean, modifier: Modifier, onClick: ()
             .bounceClick(scale = 0.9f, onClick = onClick)
             .semantics(mergeDescendants = true) { this.selected = selected; role = Role.Tab },
     ) {
-        Icon(tab.icon, null, tint = color, modifier = Modifier.size(23.dp))
-        Spacer(Modifier.height(7.dp))
+        Icon(tab.icon, null, tint = color, modifier = Modifier.size(if (compact) 21.dp else 23.dp))
+        Spacer(Modifier.height(if (compact) 2.dp else 7.dp))
         Text(stringResource(tab.labelRes), color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
