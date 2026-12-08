@@ -57,7 +57,10 @@ object Forum {
     val headers = Interceptor { chain ->
         val req = chain.request()
         if (isForumHost(req.url.host)) {
-            chain.proceed(req.newBuilder().header("User-Agent", userAgent).build())
+            val b = req.newBuilder().header("User-Agent", userAgent)
+            // Chrome으로 로그인했으면(사용자 API 키) 그 키를 붙인다. 이 게시판 주소에만.
+            ForumAuth.key()?.let { b.header("User-Api-Key", it).header("User-Api-Client-Id", ForumAuth.clientId()) }
+            chain.proceed(b.build())
         } else {
             chain.proceed(req)
         }
@@ -100,8 +103,19 @@ object Forum {
     suspend fun currentUser(): String? = try {
         get("/session/current.json").obj("current_user")?.str("username")
     } catch (e: HttpError) {
-        if (e.code == 404 || e.code == 403) null else throw e
+        when {
+            // 게시판에서 폐기되거나 만료된 키는 모든 요청을 거절당하게 만든다 — 지우고 쿠키 로그인으로 다시 본다.
+            (e.code == 401 || e.code == 403) && ForumAuth.hasKey() -> {
+                ForumAuth.clear()
+                currentUser()
+            }
+            e.code == 404 || e.code == 403 -> null
+            else -> throw e
+        }
     }
+
+    /** 지금 로그인이 Chrome 로그인(사용자 API 키)인지. */
+    fun keyLogin(): Boolean = ForumAuth.hasKey()
 
     // ---- 분류 ----
 
@@ -201,7 +215,8 @@ object Forum {
 
     // ---- 글 ----
 
-    data class FileLink(val name: String, val url: String)
+    /** 받을 스크립트 파일. MEGA에서 찾은 것은 [mega] 키로 풀어서 받는다. */
+    data class FileLink(val name: String, val url: String, val mega: String? = null, val size: Long = -1)
     data class VideoLink(val label: String, val url: String)
 
     data class Detail(
@@ -215,8 +230,15 @@ object Forum {
 
     suspend fun detail(id: Int): Detail {
         val root = get("/t/$id.json")
-        val first = root.obj("post_stream")?.arr("posts")?.firstOrNull() as? JsonObject
+        val posts = root.obj("post_stream")?.arr("posts").orEmpty().mapNotNull { it as? JsonObject }
+        val first = posts.firstOrNull()
         val cooked = first?.str("cooked").orEmpty()
+        // 글쓴이가 뒤에 댓글로 올린 링크(새 버전·다른 해상도·빠진 스크립트 등)도 함께 본다.
+        // 처음 불러온 댓글(보통 20개) 안에서만, 남의 글을 인용한 부분은 빼고.
+        val op = first?.str("username")
+        val later = if (op == null) "" else posts.drop(1)
+            .filter { it.str("username") == op }
+            .joinToString("\n") { PostParser.stripQuotes(it.str("cooked").orEmpty()) }
         val topic = Topic(
             id = id,
             title = unescape(root.str("title") ?: root.str("fancy_title").orEmpty()),
@@ -228,7 +250,7 @@ object Forum {
             posts = root.int("posts_count") ?: 0,
             created = root.str("created_at").orEmpty(),
         )
-        return PostParser.parse(topic, cooked)
+        return PostParser.parse(topic, cooked, later)
     }
 
     fun topicUrl(t: Topic) = "$BASE/t/${t.slug.ifEmpty { "-" }}/${t.id}"

@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Loop
@@ -1076,6 +1077,12 @@ private fun SecurityContent() {
 // System
 // ─────────────────────────────────────────────────────────────
 
+/** 앱 화면 방향. 자동 회전은 쓰지 않고 고른 방향으로 고정한다. */
+private val OrientationOptions @Composable get() = listOf(
+    "portrait" to stringResource(R.string.settings_orientation_portrait),
+    "landscape" to stringResource(R.string.settings_orientation_landscape),
+)
+
 private val LanguageOptions @Composable get() = listOf(
     "system" to stringResource(R.string.settings_language_system),
     "ko" to stringResource(R.string.settings_language_ko),
@@ -1293,6 +1300,8 @@ private fun SystemContent() {
     val hw by prefs.hwAccel.collectAsStateWithLifecycle(initialValue = true)
     val lang by prefs.language.collectAsStateWithLifecycle(initialValue = "system")
     var langDialogOpen by remember { mutableStateOf(false) }
+    val orientation by prefs.orientation.collectAsStateWithLifecycle(initialValue = "landscape")
+    var orientationDialogOpen by remember { mutableStateOf(false) }
     var clearedMessage by remember { mutableStateOf<String?>(null) }
     var resetDialogOpen by remember { mutableStateOf(false) }
 
@@ -1304,6 +1313,12 @@ private fun SystemContent() {
                 subtitle = stringResource(R.string.settings_video_hw_accel_desc),
                 checked = hw,
                 onCheckedChange = { scope.launch { prefs.setHwAccel(it) } },
+            )
+            SelectableRow(
+                icon = Icons.Outlined.ScreenRotation,
+                title = stringResource(R.string.settings_orientation),
+                value = OrientationOptions.firstOrNull { it.first == orientation }?.second ?: orientation,
+                onClick = { orientationDialogOpen = true },
             )
             SelectableRow(
                 icon = Icons.Outlined.Language,
@@ -1329,6 +1344,19 @@ private fun SystemContent() {
                 leadingContent = { Icon(Icons.Outlined.Info, null) },
             )
         }
+    }
+
+    if (orientationDialogOpen) {
+        RadioDialog(
+            title = stringResource(R.string.settings_orientation),
+            options = OrientationOptions,
+            selected = orientation,
+            onDismiss = { orientationDialogOpen = false },
+            onSelect = {
+                orientationDialogOpen = false
+                scope.launch { prefs.setOrientation(it) }
+            },
+        )
     }
 
     if (langDialogOpen) {
@@ -1444,7 +1472,7 @@ private fun SliderDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     formatter(value.roundToInt()),
                     style = MaterialTheme.typography.headlineSmall,
@@ -1496,7 +1524,7 @@ private fun RangeSliderDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     formatter(range.start.roundToInt(), range.endInclusive.roundToInt()),
                     style = MaterialTheme.typography.headlineSmall,
@@ -1546,7 +1574,7 @@ private fun <T> RadioDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 options.forEach { (value, label) ->
                     Row(
                         modifier = Modifier
@@ -1587,7 +1615,7 @@ private fun PatternRegisterDialog(
                     Spacer(Modifier.height(8.dp))
                 }
                 PatternLock(
-                    size = 220.dp,
+                    size = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - 210.dp).coerceIn(140.dp, 220.dp),
                     resetTrigger = resetTrigger,
                     onComplete = { points ->
                         val p = LockPattern.tryOf(points)
@@ -1646,7 +1674,7 @@ private fun PatternConfirmDialog(
                 )
                 Spacer(Modifier.height(12.dp))
                 PatternLock(
-                    size = 220.dp,
+                    size = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - 210.dp).coerceIn(140.dp, 220.dp),
                     errorFlash = error,
                     resetTrigger = resetTrigger,
                     onComplete = { points ->
@@ -1673,7 +1701,7 @@ private fun OnlineSiteDialog(initial: String, onDismiss: () -> Unit, onConfirm: 
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_online_site)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     stringResource(R.string.settings_online_site_hint),
                     style = MaterialTheme.typography.bodySmall,
@@ -1711,7 +1739,7 @@ private fun HandyKeyDialog(
         onDismissRequest = onDismiss,
         title = { Text("Connection Key") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     stringResource(R.string.settings_handy_key_hint),
                     style = MaterialTheme.typography.bodySmall,

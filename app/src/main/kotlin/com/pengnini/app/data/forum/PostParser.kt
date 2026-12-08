@@ -18,19 +18,36 @@ object PostParser {
     private val IMAGE_EXT = setOf("jpg", "jpeg", "png", "gif", "webp", "avif", "bmp")
     private val ARCHIVE_EXT = setOf("zip")
 
-    fun parse(topic: Forum.Topic, cooked: String): Forum.Detail {
+    private val quote = Regex("""<aside\s[^>]*class="[^"]*quote[^"]*"[^>]*>.*?</aside>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val blockquote = Regex("""<blockquote[^>]*>.*?</blockquote>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+
+    /** 댓글에서 남의 글을 인용한 부분을 뺀다(인용된 링크를 글쓴이 링크로 잘못 집지 않게). */
+    fun stripQuotes(cooked: String) = cooked.replace(quote, "").replace(blockquote, "")
+
+    /**
+     * [cooked]는 첫 글, [later]는 같은 글쓴이의 뒤 댓글들. 링크는 둘 다에서(첫 글 것이 앞),
+     * 그림·요약은 첫 글에서만 가져온다.
+     */
+    fun parse(topic: Forum.Topic, cooked: String, later: String = ""): Forum.Detail {
+        val html = if (later.isEmpty()) cooked else cooked + "\n" + later
         val scripts = mutableListOf<Forum.FileLink>()
         val archives = mutableListOf<Forum.FileLink>()
         val videos = mutableListOf<Forum.VideoLink>()
         val seen = HashSet<String>()
 
-        anchor.findAll(cooked).forEach { m ->
+        anchor.findAll(html).forEach { m ->
             val href = Forum.unescape(m.groupValues[1])
             val text = Forum.unescape(m.groupValues[2].replace(tag, "")).trim()
             val url = Forum.absolute(href)
             if (!url.startsWith("http") || !seen.add(url)) return@forEach
-            val name = text.ifEmpty { fileName(url) }
-            val ext = extOf(name).ifEmpty { extOf(fileName(url)) }
+            val raw = text.ifEmpty { fileName(url) }
+            val ext = extOf(raw).ifEmpty { extOf(fileName(url)) }
+            // 글자가 '스크립트 받기'처럼 확장자 없이 적힌 파일 링크: 확장자가 빠진 이름으로 저장되거나
+            // 짝짓기가 어긋났다. 주소의 파일 이름을 쓰고, 포럼 첨부(짧은 주소는 이름이 무작위)면 글자 뒤에 확장자를 붙인다.
+            val name = if (extOf(raw).isEmpty() && (ext == "funscript" || ext in ARCHIVE_EXT)) {
+                if (url.contains("/uploads/short-url/") && text.isNotEmpty()) "$text.$ext"
+                else runCatching { java.net.URLDecoder.decode(fileName(url), "UTF-8") }.getOrDefault(fileName(url))
+            } else raw
             when {
                 ext == "funscript" -> scripts += Forum.FileLink(name, url)
                 ext in ARCHIVE_EXT && isForum(url) -> archives += Forum.FileLink(name, url)
@@ -41,7 +58,7 @@ object PostParser {
                 else -> videos += Forum.VideoLink(text.ifEmpty { hostOf(url) }, url)
             }
         }
-        videoSrc.findAll(cooked).forEach { m ->
+        videoSrc.findAll(html).forEach { m ->
             val url = Forum.absolute(Forum.unescape(m.groupValues[1]))
             if (seen.add(url)) videos.add(0, Forum.VideoLink(fileName(url), url))
         }

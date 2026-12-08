@@ -16,6 +16,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import com.pengnini.app.ui.player.Pip
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.pengnini.app.playback.Presentation
 import com.pengnini.app.ui.PengniniApp
@@ -30,6 +32,7 @@ object KeyBus {
     @Volatile var handler: ((Int) -> Boolean)? = null
 }
 
+@OptIn(kotlinx.coroutines.FlowPreview::class)
 class MainActivity : ComponentActivity() {
     override fun attachBaseContext(base: Context) = super.attachBaseContext(withAppLocale(base))
 
@@ -49,6 +52,20 @@ class MainActivity : ComponentActivity() {
             notiPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         watchPip()
+        // 자동 회전 대신 설정한 방향으로 고정(플레이어·만화 뷰어의 회전 버튼은 그 화면 동안만 덮어쓴다).
+        // 첫 화면이 그려지기 전에 걸어야 켜자마자 한 번 도는 일이 없다. 설정 파일 하나라 금방 읽힌다.
+        kotlinx.coroutines.runBlocking {
+            kotlinx.coroutines.withTimeoutOrNull(300) { Container.prefs.orientation.first() }
+        }?.let { com.pengnini.app.ui.common.AppOrientation.setBase(it) }
+        requestedOrientation = kotlinx.coroutines.runBlocking { com.pengnini.app.ui.common.AppOrientation.requested.first() }
+        lifecycleScope.launch { Container.prefs.orientation.collect { com.pengnini.app.ui.common.AppOrientation.setBase(it) } }
+        lifecycleScope.launch {
+            com.pengnini.app.ui.common.AppOrientation.requested.collect {
+                wantedOrientation = it
+                // 작은 창 안에서는 방향을 바꾸지 않는다(돌아올 때 화면이 한 번 더 도는 것을 막는다).
+                if (!isInPictureInPictureMode) requestedOrientation = it
+            }
+        }
         // 시스템이 정리한 앱을 되살리면 보던 화면이 바로 복원되어 시작 화면의 잠금 확인을 건너뛴다.
         val restored = savedInstanceState != null
         setContent {
@@ -59,6 +76,9 @@ class MainActivity : ComponentActivity() {
     }
 
     @Volatile private var pipAuto = true
+    private var wantedOrientation: Int? = null
+    /** 미니 플레이어에서 작은 창으로 들어갔으면 그때의 모습. 돌아오면 다시 미니로. */
+    private var pipFrom: Presentation? = null
     private var pipReceiver: BroadcastReceiver? = null
 
     /** 재생 상태가 바뀔 때마다 작은 창 설정(비율·버튼·홈 이동 시 자동 진입)을 맞춘다. */
@@ -66,7 +86,7 @@ class MainActivity : ComponentActivity() {
         if (!Pip.supported(this)) return
         val c = Container.playback
         lifecycleScope.launch {
-            combine(c.presentation, c.current, c.playIntent, Container.prefs.pipAuto) { _, _, _, auto -> auto }
+            combine(c.presentation, c.current, c.playIntent, Container.prefs.pipAuto, Pip.miniRect.debounce(200)) { _, _, _, auto, _ -> auto }
                 .collect { auto ->
                     pipAuto = auto
                     Pip.update(this@MainActivity, autoEnter = auto && Pip.eligible())
@@ -83,11 +103,24 @@ class MainActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         Pip.active.value = isInPictureInPictureMode
+        val c = Container.playback
         if (isInPictureInPictureMode) {
+            // 미니 플레이어로 보던 중이면 작은 창 안은 영상만 꽉 차게 전체 플레이어로 바꾼다.
+            val now = c.presentation.value
+            if (now == Presentation.MINI || now == Presentation.DOCKED) {
+                pipFrom = now
+                c.expand()
+            }
             if (pipReceiver == null) pipReceiver = Pip.receiver().also { Pip.register(this, it) }
         } else {
             pipReceiver?.let { runCatching { unregisterReceiver(it) } }
             pipReceiver = null
+            // 미니에서 들어왔으면 앱으로 돌아올 때도 미니로 되돌린다.
+            pipFrom?.let { from ->
+                if (c.presentation.value == Presentation.FULL) if (from == Presentation.DOCKED) c.dock() else c.minimize()
+            }
+            pipFrom = null
+            wantedOrientation?.let { requestedOrientation = it }
             // 버튼으로 들어갈 때 자동 진입을 끈 설정으로 덮어썼으니, 나오면 원래대로 되돌린다.
             Pip.update(this, autoEnter = pipAuto && Pip.eligible())
         }

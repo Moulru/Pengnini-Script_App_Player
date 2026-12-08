@@ -7,6 +7,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,13 +85,17 @@ fun LockScreen(onUnlocked: () -> Unit) {
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ScreenBg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
+    val onComplete: (List<Int>) -> Unit = { points ->
+        val input = LockPattern.tryOf(points)
+        val saved = runCatching { store.read() }.getOrNull()
+        if (input != null && saved != null && input.points == saved.points) {
+            onUnlocked()
+        } else {
+            error = true
+            failCount++
+        }
+    }
+    val header: @Composable () -> Unit = {
         Text("Pengnini", color = DotActive, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(20.dp))
         Text(
@@ -94,22 +103,8 @@ fun LockScreen(onUnlocked: () -> Unit) {
             color = if (error) DotError else Color.White.copy(alpha = 0.85f),
             fontSize = 16.sp,
         )
-        Spacer(Modifier.height(40.dp))
-        PatternLock(
-            size = 280.dp,
-            errorFlash = error,
-            resetTrigger = attemptVersion,
-            onComplete = { points ->
-                val input = LockPattern.tryOf(points)
-                val saved = runCatching { store.read() }.getOrNull()
-                if (input != null && saved != null && input.points == saved.points) {
-                    onUnlocked()
-                } else {
-                    error = true
-                    failCount++
-                }
-            },
-        )
+    }
+    val recovery: @Composable () -> Unit = {
         // 5회 이상 실패 시에만 복구 선택지 노출(패턴 시도는 계속 가능).
         if (failCount >= 5) {
             Spacer(Modifier.height(24.dp))
@@ -117,6 +112,48 @@ fun LockScreen(onUnlocked: () -> Unit) {
                 Text(stringResource(R.string.lock_forgot), color = DotActive)
             }
             if (resetFailed) Text(stringResource(R.string.settings_reset_failed), color = DotError)
+        }
+    }
+    // 가로 휴대폰은 높이가 낮아 세로로 쌓으면 패턴 아래 줄이 화면 밖으로 잘려 풀 수 없었다 →
+    // 낮은 화면에서는 글자를 왼쪽, 패턴을 오른쪽에 두고 패턴 크기도 높이에 맞춘다.
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .background(ScreenBg)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+        contentAlignment = Alignment.Center,
+    ) {
+        val low = maxHeight < 480.dp
+        val pad = if (low) minOf(280.dp, maxHeight - 24.dp) else minOf(280.dp, maxWidth - 32.dp)
+        val pattern: @Composable () -> Unit = {
+            PatternLock(
+                size = pad,
+                errorFlash = error,
+                resetTrigger = attemptVersion,
+                onComplete = onComplete,
+            )
+        }
+        if (low) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(48.dp),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    header()
+                    recovery()
+                }
+                pattern()
+            }
+        } else {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                header()
+                Spacer(Modifier.height(40.dp))
+                pattern()
+                recovery()
+            }
         }
     }
 

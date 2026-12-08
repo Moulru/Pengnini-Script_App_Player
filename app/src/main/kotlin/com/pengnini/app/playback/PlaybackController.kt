@@ -348,7 +348,8 @@ class PlaybackController(
         val builder = ExoPlayer.Builder(app)
             .setMediaSourceFactory(DefaultMediaSourceFactory(RoutingDataSource.Factory(app, smb)))
         val voice = list[idx].kind == MediaKind.AUDIO
-        val renderers = if (hwAccel) DefaultRenderersFactory(app) else softwareRenderersFactory(app)
+        // 첫 디코더가 못 열면(고해상도 VR 등) 다른 디코더로 한 번 더 시도한다.
+        val renderers = if (hwAccel) DefaultRenderersFactory(app).setEnableDecoderFallback(true) else softwareRenderersFactory(app)
         // 음성은 원음 그대로: 24비트 이상을 16비트로 깎지 않는다. 이때 배속은 시스템 오디오가 맡는다.
         if (voice) renderers.setEnableAudioFloatOutput(true).setEnableAudioTrackPlaybackParams(true)
         builder.setRenderersFactory(renderers)

@@ -37,6 +37,15 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.outlined.ScreenRotation
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -99,6 +108,8 @@ fun ReaderScreen(onBack: () -> Unit, vm: ReaderViewModel = viewModel()) {
     val view = LocalView.current
 
     BackHandler(onBack = onBack)
+    // 화면 방향: 설정 방향으로 시작, 위 메뉴의 회전 버튼으로 뷰어에 있는 동안만 바꾼다.
+    val orientation = com.pengnini.app.ui.common.rememberScreenOrientation("reader")
 
     // 몰입 모드: 시스템 바 숨김 + 화면 켜짐 유지
     DisposableEffect(Unit) {
@@ -133,6 +144,7 @@ fun ReaderScreen(onBack: () -> Unit, vm: ReaderViewModel = viewModel()) {
                 onPage = vm::onPage,
                 onMode = vm::setMode,
                 onBack = onBack,
+                onRotate = orientation::toggle,
                 refresh = if (vm.isOnline) vm::refreshRules else null,
             )
         }
@@ -149,6 +161,7 @@ private fun ReaderContent(
     onPage: (Int) -> Unit,
     onMode: (String) -> Unit,
     onBack: () -> Unit,
+    onRotate: () -> Unit,
     refresh: (suspend () -> Unit)?,
 ) {
     val scope = rememberCoroutineScope()
@@ -203,8 +216,34 @@ private fun ReaderContent(
         onDispose { KeyBus.handler = null }
     }
 
+    // 세로 보기에서 화면이 돌면 쪽 높이가 폭에 맞춰 바뀌므로, 보던 쪽 안의 위치를 같은 비율로 옮긴다
+    // (그대로 두면 다른 곳이 보이거나 쪽이 중간에서 잘려 보였다).
+    LaunchedEffect(vertical) {
+        if (!vertical) return@LaunchedEffect
+        var lastW = 0
+        var lastIndex = 0
+        var lastOffset = 0
+        snapshotFlow { Triple(list.layoutInfo.viewportSize.width, list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset) }
+            .collect { (w, i, o) ->
+                if (w > 0 && lastW > 0 && w != lastW) {
+                    val target = (lastOffset.toLong() * w / lastW).toInt()
+                    lastW = w
+                    lastOffset = target
+                    list.scrollToItem(lastIndex, target)
+                } else if (w > 0) {
+                    lastW = w
+                    lastIndex = i
+                    lastOffset = o
+                }
+            }
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val widthPx = constraints.maxWidth.toFloat()
+        // 쪽 보기에서 화면이 돌면 넘기던 중간 위치를 버리고 보던 쪽에 딱 맞춘다.
+        LaunchedEffect(constraints.maxWidth, constraints.maxHeight) {
+            if (!vertical && pager.currentPageOffsetFraction != 0f) pager.scrollToPage(pager.currentPage)
+        }
         val onTap: (Offset) -> Unit = { pos ->
             val third = widthPx / 3f
             when {
@@ -243,6 +282,8 @@ private fun ReaderContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.8f), Color.Transparent)))
+                    // 노치·가로 모드 옆 내비게이션 바에 버튼이 가리지 않게.
+                    .windowInsetsPadding(SafeTop)
                     .padding(start = 4.dp, end = 8.dp, top = 20.dp, bottom = 24.dp),
             ) {
                 IconButton(onClick = onBack) {
@@ -257,6 +298,9 @@ private fun ReaderContent(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                IconButton(onClick = onRotate) {
+                    Icon(Icons.Outlined.ScreenRotation, contentDescription = stringResource(R.string.player_rotate), tint = Color.White)
+                }
                 ModeButton(mode, onMode)
             }
         }
@@ -265,6 +309,7 @@ private fun ReaderContent(
                 Modifier
                     .fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f))))
+                    .windowInsetsPadding(SafeBottom)
                     .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 20.dp),
             ) {
                 var drag by remember { mutableFloatStateOf(-1f) }
@@ -335,7 +380,9 @@ private fun PageImage(page: ReaderPage, fillWidth: Boolean, refresh: (suspend ()
     } else {
         Modifier.fillMaxSize()
     }
-    key(attempt) {
+    // 화면이 돌면 그 크기에 맞춰 다시 그린다 — 가로 화면 크기로 줄여 읽은 그림을 세로에서 그대로 늘리면 흐려졌다.
+    val turn = androidx.compose.ui.platform.LocalConfiguration.current.orientation
+    key(attempt, turn) {
         SubcomposeAsyncImage(
             model = page.model,
             contentDescription = null,
@@ -391,6 +438,11 @@ private fun ZoomablePage(onTap: (Offset) -> Unit, content: @Composable () -> Uni
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
+            // 화면이 돌면(크기가 바뀌면) 확대를 풀어 쪽 전체가 다시 보이게 한다 — 이전 크기의 확대·이동이 남아 잘려 보였다.
+            .onSizeChanged {
+                scale = 1f
+                offset = Offset.Zero
+            }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { tap(it) },
@@ -447,3 +499,9 @@ private fun ZoomablePage(onTap: (Offset) -> Unit, content: @Composable () -> Uni
         ) { content() }
     }
 }
+
+/** 몰입 모드에서도 남는 노치와, 가로일 때 옆으로 오는 내비게이션 바만큼 비켜 둔다. */
+private val SafeTop @Composable get() =
+    WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+private val SafeBottom @Composable get() =
+    WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)

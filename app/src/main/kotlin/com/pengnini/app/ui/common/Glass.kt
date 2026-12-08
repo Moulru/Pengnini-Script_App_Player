@@ -61,10 +61,19 @@ import com.pengnini.app.ui.theme.Tone
 @Composable
 fun isWide(): Boolean = LocalConfiguration.current.screenWidthDp >= 600
 
-/** 가로 태블릿이면 사이드바, 그 밖에는 하단바. */
+/** 가로 태블릿인지. 카드·패널을 크게 쓰는 기준(메뉴 위치는 [usesSideNav]). */
 @Composable
 fun usesRail(): Boolean = LocalConfiguration.current.let {
     it.screenWidthDp >= 840 && it.screenWidthDp > it.screenHeightDp && it.screenHeightDp >= 520
+}
+
+/**
+ * 메뉴를 왼쪽 사이드바로 둘지. 가로 화면이면 휴대폰도 사이드바 — 하단바(78dp)가 낮은 가로 화면 높이의
+ * 5분의 1을 잡아먹지 않게.
+ */
+@Composable
+fun usesSideNav(): Boolean = LocalConfiguration.current.let {
+    it.screenWidthDp > it.screenHeightDp && it.screenWidthDp >= 600
 }
 
 @Composable

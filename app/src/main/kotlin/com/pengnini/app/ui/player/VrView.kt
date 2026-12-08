@@ -13,13 +13,23 @@ import android.view.Surface
 import android.view.WindowManager
 import androidx.annotation.StringRes
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.viewinterop.AndroidView
@@ -31,6 +41,7 @@ import java.nio.ByteOrder
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.tan
@@ -112,7 +123,7 @@ class VrCamera {
 }
 
 /**
- * VR 영상을 한쪽 눈 기준으로 펼쳐 보여 준다. 끌어서 둘러보기, 두 손가락으로 시야 조절, 두 번 탭으로 정면.
+ * VR 영상을 한쪽 눈 기준으로 펼쳐 보여 준다. 끌어서 둘러보기, 두 손가락으로 시야 조절, 탭으로 조작 막대.
  * 재생은 그대로 [player]가 하고, 여기는 화면만 그린다.
  */
 @Composable
@@ -140,30 +151,53 @@ fun VrVideo(
             view.requestRender()
         }
     }
-    AndroidView(
-        factory = { view },
-        modifier = modifier
-            .pointerInput(camera) {
-                detectTapGestures(
-                    onTap = { tap() },
-                    onDoubleTap = {
-                        camera.recenter()
-                        view.requestRender()
-                    },
-                )
-            }
-            .pointerInput(camera) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    val h = size.height.coerceAtLeast(1)
-                    // 화면 높이만큼 끌면 시야 높이만큼 돈다(손가락을 화면이 따라오는 느낌).
-                    val radPerPx = Math.toRadians(camera.fovDeg.toDouble()).toFloat() / h
-                    camera.yaw += pan.x * radPerPx
-                    camera.pitch = (camera.pitch + pan.y * radPerPx).coerceIn(-1.5f, 1.5f)
-                    camera.fovDeg = (camera.fovDeg / zoom).coerceIn(30f, 120f)
-                    view.requestRender()
-                }
-            },
-    )
+    // 손가락은 영상 뷰가 아니라 그 위에 덮은 칸이 받는다. 안드로이드 뷰가 받으면 같은 자리 아래의
+    // 화면(목록)으로도 터치가 넘어가 뒤에 있는 버튼이 눌렸다.
+    Box(modifier) {
+        AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
+        Box(
+            Modifier
+                .matchParentSize()
+                // 두 번 탭을 기다리지 않아 탭이 바로 먹는다(기다리는 사이 다시 누르면 막 나타난 버튼이 눌렸다).
+                // 정면 맞추기는 VR 메뉴에 있다.
+                .pointerInput(camera) { detectTapGestures(onTap = { tap() }) }
+                .pointerInput(camera) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        val slop = viewConfiguration.touchSlop
+                        var moving = false
+                        var panSum = Offset.Zero
+                        var zoomSum = 1f
+                        do {
+                            val event = awaitPointerEvent()
+                            // 손가락이 닿거나 떨어지는 순간은 중심점이 튀므로 건너뛴다(두 손가락 확대 뒤 한 손가락을 먼저 떼면 시점이 튀던 문제).
+                            val steady = event.changes.none { it.changedToDownIgnoreConsumed() || it.changedToUpIgnoreConsumed() }
+                            if (steady && !event.changes.any { it.isConsumed }) {
+                                val pan = event.calculatePan()
+                                val zoom = event.calculateZoom()
+                                if (!moving) {
+                                    panSum += pan
+                                    zoomSum *= zoom
+                                    val span = event.calculateCentroidSize(useCurrent = false)
+                                    moving = panSum.getDistance() > slop || abs(1f - zoomSum) * span > slop
+                                }
+                                if (moving) {
+                                    val h = size.height.coerceAtLeast(1)
+                                    // 화면 높이만큼 끌면 시야 높이만큼 돈다(손가락을 화면이 따라오는 느낌).
+                                    val radPerPx = Math.toRadians(camera.fovDeg.toDouble()).toFloat() / h
+                                    camera.yaw += pan.x * radPerPx
+                                    camera.pitch = (camera.pitch + pan.y * radPerPx).coerceIn(-1.5f, 1.5f)
+                                    if (zoom.isFinite() && zoom > 0f) camera.fovDeg = (camera.fovDeg / zoom).coerceIn(30f, 120f)
+                                    view.requestRender()
+                                    // 끈 손가락은 탭으로 치지 않게 먹는다.
+                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
+                    }
+                },
+        )
+    }
 }
 
 private class VrGlView(context: Context, private val camera: VrCamera) : GLSurfaceView(context) {

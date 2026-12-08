@@ -8,6 +8,14 @@ import androidx.lifecycle.viewModelScope
 import com.pengnini.app.Container
 import com.pengnini.app.data.forum.Downloads
 import com.pengnini.app.data.forum.Forum
+import com.pengnini.app.data.forum.ForumAuth
+import com.pengnini.app.data.forum.LinkState
+import com.pengnini.app.data.forum.Resolver
+import com.pengnini.app.data.forum.VideoLinks
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -40,12 +48,28 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
         val end: Boolean = false,
     )
 
-    data class DetailState(val topic: Forum.Topic, val data: Forum.Detail? = null, val loading: Boolean = true, val error: Boolean = false)
+    data class DetailState(
+        val topic: Forum.Topic,
+        val data: Forum.Detail? = null,
+        val loading: Boolean = true,
+        val error: Boolean = false,
+        /** 영상 링크마다 받을 주소를 찾은 결과(링크 주소 → 상태). */
+        val links: Map<String, LinkState> = emptyMap(),
+    )
 
     /** 화면에 띄울 짧은 알림. [retry]가 있으면 '덮어쓰기' 같은 버튼을 단다. */
     data class Message(val text: Int, val arg: String = "", val action: Int? = null, val retry: (() -> Unit)? = null)
 
     val login = MutableStateFlow<Login>(Login.Checking)
+
+    /** Chrome으로 로그인(기기 코드) 진행 상태. */
+    sealed interface KeyLogin {
+        data object Idle : KeyLogin
+        data object Starting : KeyLogin
+        data class Waiting(val code: String, val url: String) : KeyLogin
+    }
+    val keyLogin = MutableStateFlow<KeyLogin>(KeyLogin.Idle)
+    private var keyJob: Job? = null
     val sort = MutableStateFlow(Forum.Sort.LATEST)
     val include = MutableStateFlow<List<String>>(emptyList())
     val exclude = MutableStateFlow<List<String>>(emptyList())
@@ -97,7 +121,64 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
         checkLogin()
     }
 
+    /**
+     * 패스키·보안 키로 2단계 인증을 거는 계정은 앱 안 웹 화면에서 로그인할 수 없다(웹 화면이 패스키를 못 씀).
+     * 코드를 받아 Chrome에서 승인하게 하고, 승인될 때까지 기다린다.
+     */
+    fun startKeyLogin() {
+        keyJob?.cancel()
+        keyLogin.value = KeyLogin.Starting
+        keyJob = viewModelScope.launch {
+            val d = try {
+                ForumAuth.start()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                keyLogin.value = KeyLogin.Idle
+                emit(Message(com.pengnini.app.R.string.online_key_failed, e.message ?: e.javaClass.simpleName))
+                return@launch
+            }
+            keyLogin.value = KeyLogin.Waiting(d.userCode, d.url)
+            while (true) {
+                kotlinx.coroutines.delay(d.intervalMs)
+                val r = try {
+                    ForumAuth.poll(d)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // 잠깐 끊긴 연결·요청 한도는 다음 차례에 다시 묻는다. 만료는 poll이 알려 준다.
+                    if (System.currentTimeMillis() > d.expiresAt) ForumAuth.Poll.Expired else ForumAuth.Poll.Pending
+                }
+                when (r) {
+                    ForumAuth.Poll.Pending -> continue
+                    ForumAuth.Poll.Done -> {
+                        keyLogin.value = KeyLogin.Idle
+                        emit(Message(com.pengnini.app.R.string.online_key_done))
+                        checkLogin()
+                    }
+                    ForumAuth.Poll.Denied -> {
+                        keyLogin.value = KeyLogin.Idle
+                        emit(Message(com.pengnini.app.R.string.online_key_denied))
+                    }
+                    ForumAuth.Poll.Expired -> {
+                        keyLogin.value = KeyLogin.Idle
+                        emit(Message(com.pengnini.app.R.string.online_key_expired))
+                    }
+                }
+                break
+            }
+        }
+    }
+
+    fun cancelKeyLogin() {
+        keyJob?.cancel()
+        keyJob = null
+        keyLogin.value = KeyLogin.Idle
+    }
+
     fun logout() {
+        // Chrome 로그인 키는 앱에서 지우고 게시판에서도 폐기한다.
+        ForumAuth.signOut()
         Forum.logout()
         list.value = ListState()
         tags.value = null
@@ -213,17 +294,72 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun open(t: Forum.Topic) {
+        resolveJob?.cancel()
         detail.value = DetailState(t)
         viewModelScope.launch {
             val d = runCatching { Forum.detail(t.id) }.getOrNull()
             if (detail.value?.topic?.id != t.id) return@launch
             detail.value = if (d != null) DetailState(d.topic.copy(image = d.topic.image ?: t.image), d, loading = false)
             else DetailState(t, loading = false, error = true)
+            if (d != null) resolveLinks(t.id, d.videos.map { it.url })
         }
     }
 
     fun closeDetail() {
+        resolveJob?.cancel()
         detail.value = null
+    }
+
+    /** 이번 실행 동안 찾아 둔 링크(같은 글을 다시 열면 바로 보이게). 실패는 남기지 않는다. */
+    private val linkCache = HashMap<String, LinkState>()
+    private val MAX_RESOLVE = 30
+    private var resolveJob: Job? = null
+
+    /** 글의 영상 링크들을 바로 받을 수 있는 주소로 바꿔 둔다 — 받기 버튼만 눌러도 받아지게. */
+    private fun resolveLinks(topicId: Int, urls: List<String>) {
+        val all = urls.filter { !VideoLinks.paid(it) && !VideoLinks.unlikely(it) }.distinct()
+        val targets = all.take(MAX_RESOLVE)
+        if (targets.isEmpty()) return
+        // 너무 많으면 앞쪽만 미리 찾고, 나머지는 '찾는 중'에 영영 머물지 않게 브라우저로 열도록 둔다.
+        val rest = all.drop(MAX_RESOLVE)
+        setLinks(topicId) { m ->
+            m + targets.associateWith { linkCache[it] ?: LinkState.Resolving } + rest.associateWith { linkCache[it] ?: LinkState.Browser }
+        }
+        resolveJob = viewModelScope.launch {
+            val gate = Semaphore(3)
+            targets.filter { linkCache[it] == null }.forEach { url ->
+                launch {
+                    gate.withPermit {
+                        val st = when (val r = Resolver.resolve(url)) {
+                            is Resolver.Result.Found -> LinkState.Found(r.media)
+                            Resolver.Result.Browser -> LinkState.Browser
+                            is Resolver.Result.Failed -> LinkState.Failed(r.error)
+                        }
+                        if (st !is LinkState.Failed) linkCache[url] = st
+                        setLinks(topicId) { it + (url to st) }
+                    }
+                }
+            }
+        }
+    }
+
+    fun retryLink(url: String) {
+        val id = detail.value?.topic?.id ?: return
+        linkCache.remove(url)
+        setLinks(id) { it + (url to LinkState.Resolving) }
+        viewModelScope.launch {
+            val st = when (val r = Resolver.resolve(url)) {
+                is Resolver.Result.Found -> LinkState.Found(r.media)
+                Resolver.Result.Browser -> LinkState.Browser
+                is Resolver.Result.Failed -> LinkState.Failed(r.error)
+            }
+            if (st !is LinkState.Failed) linkCache[url] = st
+            setLinks(id) { it + (url to st) }
+        }
+    }
+
+    private fun setLinks(topicId: Int, f: (Map<String, LinkState>) -> Map<String, LinkState>) {
+        detail.update { s -> if (s?.topic?.id == topicId) s.copy(links = f(s.links)) else s }
     }
 
     fun setFolder(uri: Uri) {
@@ -257,11 +393,39 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun saveVideo(topicId: Int, title: String, base: String, url: String, headers: Map<String, String> = emptyMap(), overwrite: Boolean = false) {
+    /** 찾아 둔 파일을 받는다(영상). */
+    fun saveMedia(topicId: Int, title: String, base: String, m: Resolver.Media, overwrite: Boolean = false) {
+        saveVideo(topicId, title, base, m.url, headersOf(m), overwrite, m.source, m.mega, m.quality, m.name.ifEmpty { null })
+    }
+
+    /** 찾아 둔 파일을 스크립트로 저장한다(스크립트 파일 또는 스크립트 묶음 zip). */
+    fun saveMediaScript(topicId: Int, base: String, m: Resolver.Media) {
+        saveScript(topicId, base, listOf(Forum.FileLink(m.name.ifEmpty { "script.funscript" }, m.url, m.mega, m.size)))
+    }
+
+    private fun headersOf(m: Resolver.Media): Map<String, String> =
+        m.referer?.let { mapOf("Referer" to it) } ?: emptyMap()
+
+    fun saveVideo(
+        topicId: Int,
+        title: String,
+        base: String,
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        overwrite: Boolean = false,
+        source: String? = null,
+        mega: String? = null,
+        quality: Int = 0,
+        hint: String? = null,
+    ) {
         val tree = folder.value
         viewModelScope.launch {
+            if (!withContext(Dispatchers.IO) { Downloads.canWrite(tree) }) {
+                emit(Message(com.pengnini.app.R.string.dl_no_folder))
+                return@launch
+            }
             val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                Downloads.enqueue(topicId, title, base, url, tree, headers, overwrite)
+                Downloads.enqueue(topicId, title, base, url, tree, headers, overwrite, source, mega, quality, hint)
             }
             when (r) {
                 Downloads.Added.QUEUED -> emit(Message(com.pengnini.app.R.string.dl_video_queued, base))
@@ -272,7 +436,7 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Downloads.existingVideo(tree, base) } ?: base,
                         com.pengnini.app.R.string.dl_overwrite,
                     ) {
-                        saveVideo(topicId, title, base, url, headers, overwrite = true)
+                        saveVideo(topicId, title, base, url, headers, overwrite = true, source, mega, quality, hint)
                     },
                 )
             }
