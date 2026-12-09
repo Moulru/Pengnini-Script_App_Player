@@ -607,4 +607,13 @@
     <string name="settings_orientation">화면 방향</string>
     <string name="settings_orientation_portrait">세로 고정</string>
     <string name="settings_orientation_landscape">가로 고정</string>
+    <string name="online_archive_note">압축 · 받은 뒤 풀어서 저장</string>
+    <string name="dl_state_extracting">압축 푸는 중</string>
+    <string name="dl_err_archive_format">풀 수 없는 압축 형식이에요(zip·7z만 돼요)</string>
+    <string name="dl_err_archive_password">암호가 걸린 압축이라 풀 수 없어요</string>
+    <string name="dl_err_archive_empty">압축 안에 영상이나 스크립트가 없어요</string>
+    <string name="dl_err_archive_memory">이 기기에서 풀기엔 너무 큰 방식으로 압축돼 있어요</string>
+    <string name="settings_lab_bypass">접속 차단 우회</string>
+    <string name="settings_lab_bypass_desc">통신망이 사이트 접속을 막을 때 앱 안에서 우회해 봐요. VPN이 켜져 있으면 쓰지 않아요. 끄면 막힌 사이트는 VPN이 필요해요</string>
+    <string name="online_block_tip">접속이 막히면 VPN 사용을 권장해요</string>
 </resources>

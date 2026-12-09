@@ -56,6 +56,10 @@ class PengniniApplication : Application(), ImageLoaderFactory {
         Container.init(this)
         Online.init(this)
         com.pengnini.app.data.forum.Downloads.init(this)
+        // 실험실 접속 차단 우회 설정을 따라 켜고 끈다.
+        CoroutineScope(Dispatchers.Default).launch {
+            Container.prefs.labBypass.collect { Online.bypass(it) }
+        }
         // 저장된 언어 설정을 비동기로 적용 (잠시 깜빡일 수 있지만 가벼움 우선)
         CoroutineScope(Dispatchers.Main).launch {
             val lang = runCatching { Container.prefs.language.first() }.getOrDefault("system")

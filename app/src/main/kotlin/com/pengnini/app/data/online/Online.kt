@@ -51,6 +51,8 @@ object Online {
         OkHttpClient.Builder()
             .dispatcher(Dispatcher().apply { maxRequests = 32; maxRequestsPerHost = 8 })
             .dns(FallbackDns)
+            // 실험실 접속 차단 우회: 켜져 있고 VPN이 없으면 앱 안 중계기를 거친다(아니면 바로).
+            .proxySelector(Bypass.Selector)
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .cache(Cache(app.cacheDir.resolve("http"), 12L * 1024 * 1024))
@@ -68,7 +70,10 @@ object Online {
     fun init(app: Application) {
         this.app = app
         Net.init(app)
+        Bypass.init(app)
     }
+
+    fun bypass(on: Boolean) = Bypass.setEnabled(on)
 
     private val blockLimit = Semaphore(6)
 

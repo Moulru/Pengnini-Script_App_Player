@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -1103,6 +1104,7 @@ private fun LabContent() {
     val defaultCpm by prefs.defaultScriptCpm.collectAsStateWithLifecycle(initialValue = 60)
     var voiceSyncDialogOpen by remember { mutableStateOf(false) }
     val labForum by prefs.labForum.collectAsStateWithLifecycle(initialValue = false)
+    val labBypass by prefs.labBypass.collectAsStateWithLifecycle(initialValue = false)
     var strengthDialogOpen by remember { mutableStateOf(false) }
     var shaderDialogOpen by remember { mutableStateOf(false) }
     // 설정 저장은 비동기라, 바꾸자마자 재시작하면 디스크에 닿기 전에 프로세스가 죽을 수 있다.
@@ -1154,6 +1156,16 @@ private fun LabContent() {
             subtitle = stringResource(R.string.settings_lab_forum_desc),
             checked = labForum,
             onCheckedChange = { write { prefs.setLabForum(it) } },
+        )
+    }
+
+    SectionCard(modifier = Modifier.fillMaxWidth()) {
+        BoundSwitchRow(
+            icon = Icons.Outlined.Shield,
+            title = stringResource(R.string.settings_lab_bypass),
+            subtitle = stringResource(R.string.settings_lab_bypass_desc),
+            checked = labBypass,
+            onCheckedChange = { write { prefs.setLabBypass(it) } },
         )
     }
 

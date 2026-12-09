@@ -155,6 +155,8 @@ private data class Found(val media: Resolver.Media, val stream: Boolean, val ana
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun BrowserScreen(req: Browser.Request) {
+    // 실험실 접속 차단 우회: 지금 상태(VPN 켜짐 등)에 맞춰 웹 화면 경로를 정한 뒤 연다.
+    remember(req) { com.pengnini.app.data.online.Bypass.applyWebView() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf(req.url) }

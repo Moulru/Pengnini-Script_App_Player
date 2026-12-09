@@ -305,6 +305,17 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 받을 폴더에 있는 파일 이름(소문자) — 글 화면의 '받음' 표시용. */
+    private val _savedNames = MutableStateFlow<Set<String>>(emptySet())
+    val savedNames: StateFlow<Set<String>> = _savedNames
+
+    fun refreshSaved() {
+        val tree = folder.value
+        viewModelScope.launch {
+            _savedNames.value = withContext(Dispatchers.IO) { Downloads.namesIn(tree) }
+        }
+    }
+
     fun closeDetail() {
         resolveJob?.cancel()
         detail.value = null
@@ -377,7 +388,9 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
         if (files.isEmpty()) return
         viewModelScope.launch {
             emit(Message(com.pengnini.app.R.string.dl_script_working))
-            when (val r = Downloads.saveScript(topicId, base, files, tree, overwrite)) {
+            val r = Downloads.saveScript(topicId, base, files, tree, overwrite)
+            if (r is Downloads.ScriptResult.Saved) refreshSaved()
+            when (r) {
                 is Downloads.ScriptResult.Saved -> emit(
                     Message(if (r.converted) com.pengnini.app.R.string.dl_script_saved_single else com.pengnini.app.R.string.dl_script_saved, r.name),
                 )
@@ -395,11 +408,19 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 찾아 둔 파일을 받는다(영상). */
     fun saveMedia(topicId: Int, title: String, base: String, m: Resolver.Media, overwrite: Boolean = false) {
-        saveVideo(topicId, title, base, m.url, headersOf(m), overwrite, m.source, m.mega, m.quality, m.name.ifEmpty { null })
+        saveVideo(
+            topicId, title, base, m.url, headersOf(m), overwrite, m.source, m.mega, m.quality, m.name.ifEmpty { null },
+            archive = m.kind == Resolver.Kind.ARCHIVE,
+        )
     }
 
     /** 찾아 둔 파일을 스크립트로 저장한다(스크립트 파일 또는 스크립트 묶음 zip). */
-    fun saveMediaScript(topicId: Int, base: String, m: Resolver.Media) {
+    fun saveMediaScript(topicId: Int, title: String, base: String, m: Resolver.Media) {
+        // 큰 압축이나 7z는 영상처럼 받아서 푼다(작은 zip만 스크립트 묶음으로 바로 읽는다).
+        if (m.kind == Resolver.Kind.ARCHIVE && !com.pengnini.app.data.forum.Pairing.scriptPack(m)) {
+            saveMedia(topicId, title, base, m)
+            return
+        }
         saveScript(topicId, base, listOf(Forum.FileLink(m.name.ifEmpty { "script.funscript" }, m.url, m.mega, m.size)))
     }
 
@@ -417,6 +438,7 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
         mega: String? = null,
         quality: Int = 0,
         hint: String? = null,
+        archive: Boolean = false,
     ) {
         val tree = folder.value
         viewModelScope.launch {
@@ -425,7 +447,7 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                Downloads.enqueue(topicId, title, base, url, tree, headers, overwrite, source, mega, quality, hint)
+                Downloads.enqueue(topicId, title, base, url, tree, headers, overwrite, source, mega, quality, hint, archive)
             }
             when (r) {
                 Downloads.Added.QUEUED -> emit(Message(com.pengnini.app.R.string.dl_video_queued, base))
@@ -436,7 +458,7 @@ class ForumViewModel(app: Application) : AndroidViewModel(app) {
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Downloads.existingVideo(tree, base) } ?: base,
                         com.pengnini.app.R.string.dl_overwrite,
                     ) {
-                        saveVideo(topicId, title, base, url, headers, overwrite = true, source, mega, quality, hint)
+                        saveVideo(topicId, title, base, url, headers, overwrite = true, source, mega, quality, hint, archive)
                     },
                 )
             }

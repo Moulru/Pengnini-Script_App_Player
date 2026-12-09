@@ -23,8 +23,8 @@ android {
         applicationId = "com.pengnini.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "2.2.1"
+        versionCode = 15
+        versionName = "2.2.2"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -110,6 +110,11 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons.extended)
     implementation(libs.coil.compose)
+    // 받은 압축(zip·7z)을 풀어 영상·스크립트를 꺼낸다.
+    implementation(libs.commons.compress)
+    implementation(libs.xz)
+    // 실험실 접속 차단 우회: 앱 안 웹 화면도 앱의 중계기를 거치게.
+    implementation(libs.androidx.webkit)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.junit)

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -90,6 +91,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.documentfile.provider.DocumentFile
 import coil.compose.AsyncImage
 import com.pengnini.app.R
+import com.pengnini.app.data.forum.Archives
 import com.pengnini.app.data.forum.DeviceVideo
 import com.pengnini.app.data.forum.Downloads
 import com.pengnini.app.data.forum.Forum
@@ -168,6 +170,15 @@ fun OnlineVideos(vm: ForumViewModel) {
         }
     }
 
+    Column(Modifier.fillMaxSize()) {
+    // 통신망 차단 안내(아주 작게).
+    Text(
+        stringResource(R.string.online_block_tip),
+        fontSize = TextSize.caption,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = pagePadding(), vertical = 2.dp),
+    )
+    Box(Modifier.weight(1f)) {
     when (val l = login) {
         ForumViewModel.Login.Checking -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         ForumViewModel.Login.Error -> Column(
@@ -212,6 +223,8 @@ fun OnlineVideos(vm: ForumViewModel) {
         }
         is ForumViewModel.Login.In -> TopicList(vm, onTags = { tagSheet = true; vm.loadTags() })
     }
+    }
+    }
 
     KeyLoginDialog(vm)
 
@@ -221,7 +234,7 @@ fun OnlineVideos(vm: ForumViewModel) {
             Browser.Request(
                 url = url,
                 onVideo = { m -> withFolder { vm.saveMedia(topic.id, topic.title, base, m) } },
-                onScript = { m -> withFolder { vm.saveMediaScript(topic.id, base, m) } },
+                onScript = { m -> withFolder { vm.saveMediaScript(topic.id, topic.title, base, m) } },
             ),
         )
     }
@@ -412,6 +425,10 @@ private fun TopicScreen(
     val folder by vm.folder.collectAsStateWithLifecycle()
     val t = state.topic
     var nameEdit by remember(t.id) { mutableStateOf<String?>(null) }
+    // 폴더에 이미 있는 파일('받음' 표시). 글을 열 때·폴더를 바꿀 때·받기가 끝날 때마다 다시 본다.
+    val saved by vm.savedNames.collectAsStateWithLifecycle()
+    val doneCount = tasks.count { it.state == Downloads.State.DONE }
+    LaunchedEffect(t.id, folder, doneCount) { vm.refreshSaved() }
     val d = state.data
     val entries = remember(d, state.links) { if (d == null) emptyList() else Pairing.build(t.title, d, state.links) }
     val single = entries.size <= 1
@@ -499,6 +516,7 @@ private fun TopicScreen(
                                         // 보조 축 파일은 파일 이름에 축 이름을 붙여야 기본 스크립트를 덮지 않는다.
                                         val axis = ScriptPick.axisOf(f.name).takeIf { ScriptPick.isSideAxis(f.name) }
                                         val save = baseOf(e) + (axis?.let { ".$it" } ?: "")
+                                        val got = "$save.funscript".lowercase() in saved
                                         FileRow(
                                             icon = Icons.Outlined.Description,
                                             title = f.name,
@@ -509,14 +527,7 @@ private fun TopicScreen(
                                                 stringResource(R.string.online_save_as, "$save.funscript").takeIf { !single || axis != null },
                                             ).joinToString(" · "),
                                         ) {
-                                            FilledTonalButton(
-                                                onClick = { onScript(save, listOf(f)) },
-                                                contentPadding = PaddingValues(horizontal = 12.dp),
-                                            ) {
-                                                Icon(Icons.Outlined.Download, null, Modifier.size(16.dp))
-                                                Spacer(Modifier.width(4.dp))
-                                                Text(stringResource(R.string.online_download), maxLines = 1)
-                                            }
+                                            GetButton(got) { onScript(save, listOf(f)) }
                                         }
                                     }
                                 }
@@ -541,15 +552,19 @@ private fun TopicScreen(
                                     videos.forEachIndexed { n, (e, o) ->
                                         if (n > 0) HorizontalDivider(color = Tone.s2)
                                         val base = baseOf(e)
-                                        val task = tasks.lastOrNull {
-                                            it.folder == folder && it.base == base &&
-                                                (it.source == o.link.url || (o.media != null && it.url == o.media.url))
+                                        // 같은 링크에서 나온 여러 해상도 줄이 한 작업을 같이 보여 주지 않게, 받은 주소·해상도까지 맞춘다.
+                                        val task = tasks.lastOrNull { it.folder == folder && it.base == base && taskOf(it, o) }
+                                        val baseHasTask = videos.any { (e2, o2) ->
+                                            baseOf(e2) == base && tasks.any { tk -> tk.folder == folder && tk.base == base && taskOf(tk, o2) }
                                         }
+                                        // 받은 기록이 없어도 같은 이름 영상이 이미 폴더에 있으면 '받음'.
+                                        val got = task?.state == Downloads.State.DONE || (!baseHasTask && hasVideo(saved, base))
                                         VideoRow(
                                             option = o,
                                             saveAs = base.takeIf { !single },
                                             withHost = manyHosts,
                                             task = task,
+                                            got = got,
                                             onGet = { m -> onMedia(base, m) },
                                             onFind = { onFind(base, o.link.url) },
                                             onRetry = { vm.retryLink(o.link.url) },
@@ -695,6 +710,7 @@ private fun VideoRow(
     saveAs: String?,
     withHost: Boolean,
     task: Downloads.Task?,
+    got: Boolean,
     onGet: (Resolver.Media) -> Unit,
     onFind: () -> Unit,
     onRetry: () -> Unit,
@@ -714,6 +730,7 @@ private fun VideoRow(
             Pairing.Status.FAILED -> option.error ?: stringResource(R.string.online_not_found)
             Pairing.Status.READY -> null
         },
+        stringResource(R.string.online_archive_note).takeIf { m?.kind == Resolver.Kind.ARCHIVE },
         saveAs?.let { stringResource(R.string.online_save_as, it) },
         // 기기 디코더 한계를 넘는 해상도(8K VR 등)는 받기 전에 알린다.
         stringResource(R.string.online_too_big).takeIf { tooBig },
@@ -748,14 +765,7 @@ private fun VideoRow(
         },
     ) {
         when (option.status) {
-            Pairing.Status.READY -> FilledTonalButton(
-                onClick = { m?.let(onGet) },
-                contentPadding = PaddingValues(horizontal = 12.dp),
-            ) {
-                Icon(Icons.Outlined.Download, null, Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.online_download), maxLines = 1)
-            }
+            Pairing.Status.READY -> GetButton(got) { m?.let(onGet) }
             Pairing.Status.RESOLVING -> CircularProgressIndicator(Modifier.padding(horizontal = 16.dp).size(20.dp), strokeWidth = 2.dp)
             Pairing.Status.FAILED -> Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onRetry) { Icon(Icons.Outlined.Refresh, stringResource(R.string.action_retry)) }
@@ -768,6 +778,37 @@ private fun VideoRow(
             }
         }
     }
+}
+
+/** 받기 버튼. 이미 받았으면 체크 표시 '받음'(눌러서 다시 받을 수 있다 — 덮어쓸지 묻는다). */
+@Composable
+private fun GetButton(got: Boolean, onClick: () -> Unit) {
+    if (got) {
+        OutlinedButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 12.dp)) {
+            Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = Tone.accent)
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.online_got), maxLines = 1, color = Tone.accent)
+        }
+    } else {
+        FilledTonalButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 12.dp)) {
+            Icon(Icons.Outlined.Download, null, Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.online_download), maxLines = 1)
+        }
+    }
+}
+
+/** 받기 작업이 이 영상 줄의 것인지. 같은 링크의 다른 해상도와 섞이지 않게 주소나 해상도·파일 이름까지 본다. */
+private fun taskOf(t: Downloads.Task, o: Pairing.Option): Boolean {
+    val m = o.media ?: return t.source == o.link.url
+    if (t.url == m.url) return true
+    return t.source == o.link.url && t.quality == m.quality && t.hint == m.name.ifEmpty { null }
+}
+
+/** 폴더에 [base] 이름의 영상 파일이 있는지([names]는 소문자). */
+private fun hasVideo(names: Set<String>, base: String): Boolean {
+    val b = base.lowercase()
+    return PostParser.VIDEO_EXT.any { "$b.$it" in names }
 }
 
 @Composable
@@ -893,7 +934,9 @@ private fun stateText(t: Downloads.Task): String {
     val size = if (t.total > 0) "${mb(t.done)} / ${mb(t.total)}" else if (t.done > 0) mb(t.done) else ""
     return when (t.state) {
         Downloads.State.QUEUED -> stringResource(R.string.dl_state_queued)
-        Downloads.State.RUNNING -> {
+        Downloads.State.RUNNING -> if (t.extracting) {
+            listOf(stringResource(R.string.dl_state_extracting), size).filter { it.isNotEmpty() }.joinToString(" · ")
+        } else {
             // 속도와 남은 시간(전체 크기를 알 때만).
             val rate = if (t.speed > 0) {
                 val left = if (t.total > t.done) (t.total - t.done) / t.speed else -1
@@ -915,6 +958,10 @@ private fun errorText(e: String?): String {
         e == Downloads.ERR_NOT_VIDEO -> stringResource(R.string.dl_not_video)
         e == Downloads.ERR_FOLDER -> stringResource(R.string.dl_err_folder)
         e == Downloads.ERR_NETWORK -> stringResource(R.string.dl_err_network)
+        e == Archives.ERR_FORMAT -> stringResource(R.string.dl_err_archive_format)
+        e == Archives.ERR_PASSWORD -> stringResource(R.string.dl_err_archive_password)
+        e == Archives.ERR_EMPTY -> stringResource(R.string.dl_err_archive_empty)
+        e == Archives.ERR_MEMORY -> stringResource(R.string.dl_err_archive_memory)
         code in setOf(401, 403, 404, 410, 498) -> stringResource(R.string.dl_err_expired, code!!)
         code in setOf(429, 509) -> stringResource(R.string.dl_err_limit)
         else -> stringResource(R.string.dl_state_failed, e.orEmpty())

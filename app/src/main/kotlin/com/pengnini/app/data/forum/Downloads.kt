@@ -60,6 +60,10 @@ object Downloads {
         val quality: Int = 0,
         /** 원래 파일 이름(확장자 판단용). */
         val hint: String? = null,
+        /** 압축 파일(zip·7z): 앱 안에 받아 두었다가 풀어서 폴더에 넣는다. */
+        val archive: Boolean = false,
+        /** 압축을 푸는 중(받기는 끝남). */
+        val extracting: Boolean = false,
         /** 받는 속도(바이트/초). 화면 표시용이라 저장하지 않는다. */
         @kotlinx.serialization.Transient val speed: Long = 0,
     )
@@ -215,6 +219,22 @@ object Downloads {
         }?.name
     }
 
+    /** 폴더 안 파일 이름들(소문자). 화면의 '받음' 표시용. IO 스레드에서. */
+    fun namesIn(tree: String): Set<String> {
+        if (tree.isEmpty()) return emptySet()
+        val root = Uri.parse(tree)
+        val children = runCatching {
+            DocumentsContract.buildChildDocumentsUriUsingTree(root, DocumentsContract.getTreeDocumentId(root))
+        }.getOrNull() ?: return emptySet()
+        val out = HashSet<String>()
+        runCatching {
+            app.contentResolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
+                while (c.moveToNext()) c.getString(0)?.let { out += it.lowercase() }
+            }
+        }
+        return out
+    }
+
     // ---- 스크립트 ----
 
     sealed interface ScriptResult {
@@ -327,6 +347,7 @@ object Downloads {
         mega: String? = null,
         quality: Int = 0,
         hint: String? = null,
+        archive: Boolean = false,
     ): Added {
         load()
         val same = _tasks.value.filter { it.base == base && it.folder == tree }
@@ -349,6 +370,7 @@ object Downloads {
             mega = mega,
             quality = quality,
             hint = hint,
+            archive = archive,
         )
         // 같은 이름의 예전 항목은 조각 파일까지 지우고 바꾼다.
         same.forEach { dropPart(it) }
@@ -406,7 +428,24 @@ object Downloads {
     /** 조각 파일 지우기(저장소 작업이라 IO 스레드에서). */
     private fun dropPart(t: Task) {
         val p = t.part ?: return
-        Online.scope.launch { runCatching { DocumentsContract.deleteDocument(app.contentResolver, Uri.parse(p)) } }
+        Online.scope.launch {
+            runCatching {
+                val u = Uri.parse(p)
+                if (u.scheme == "file") java.io.File(u.path!!).delete() else DocumentsContract.deleteDocument(app.contentResolver, u)
+            }
+        }
+    }
+
+    /** 압축 파일을 풀기 전까지 받아 두는 곳(앱 전용 저장 공간). */
+    private fun archiveTemp(id: Long): java.io.File {
+        val dir = app.getExternalFilesDir("downloads") ?: app.filesDir.resolve("downloads")
+        dir.mkdirs()
+        return dir.resolve("$id.part")
+    }
+
+    private fun partDoc(p: String): DocumentFile? {
+        val u = Uri.parse(p)
+        return if (u.scheme == "file") DocumentFile.fromFile(java.io.File(u.path!!)) else DocumentFile.fromSingleUri(app, u)
     }
 
     private fun kick() {
@@ -458,10 +497,14 @@ object Downloads {
             if (id == pausing || id == removing) throw CancellationException("stopped")
             val dir = folderOf(t.folder) ?: throw IOException("folder")
             // 조각 파일(.part)에 받다가 다 받으면 이름을 바꾼다 — 받는 중인 파일이 라이브러리에 잡히지 않게.
-            var part = t.part?.let { DocumentFile.fromSingleUri(app, Uri.parse(it)) }?.takeIf { it.exists() }
+            var part = t.part?.let(::partDoc)?.takeIf { it.exists() }
             var have = part?.length() ?: 0L
             if (part == null) {
-                part = withContext(Dispatchers.IO) { dir.createFile("application/octet-stream", "${t.base}.part") } ?: throw IOException("create")
+                part = withContext(Dispatchers.IO) {
+                    // 압축은 앱 안에 받아 두고 푼다(풀고 나면 지운다). 영상은 받을 폴더에 바로.
+                    if (t.archive) archiveTemp(t.id).let { f -> f.delete(); f.createNewFile(); DocumentFile.fromFile(f) }
+                    else dir.createFile("application/octet-stream", "${t.base}.part")
+                } ?: throw IOException("create")
                 have = 0L
                 t = t.copy(part = part.uri.toString(), done = 0)
                 edit(t.id) { it.copy(part = t.part, done = 0) }
@@ -499,6 +542,23 @@ object Downloads {
                     have = part.length()
                 }
             }
+            if (t.archive) {
+                val file = java.io.File(part.uri.path!!)
+                edit(t.id) { it.copy(extracting = true, done = 0, total = -1, speed = 0) }
+                val ctx = currentCoroutineContext()
+                val main = withContext(Dispatchers.IO) {
+                    Archives.extract(app, file, dir, t.base, alive = { ctx.isActive && id != pausing && id != removing }) { d, total ->
+                        edit(t.id) { it.copy(done = d, total = total) }
+                        DownloadService.progress(app, t.base, d, total, queued(), 0)
+                    }
+                }
+                file.delete()
+                edit(t.id) { it.copy(state = State.DONE, part = null, error = null, speed = 0, extracting = false, fileName = main) }
+                markDone(t.topicId)
+                save()
+                scheduleRescan(t.folder)
+                return
+            }
             // 이름 정리: 같은 이름이 있으면(덮어쓰기) 지우고 바꾼다.
             val finalName = t.fileName ?: "${t.base}.mp4"
             withContext(Dispatchers.IO) {
@@ -528,7 +588,7 @@ object Downloads {
                 _tasks.update { l -> l.filterNot { it.id == id } }
             } else {
                 if (id == pausing) pausing = 0
-                edit(id) { it.copy(state = State.PAUSED, speed = 0) }
+                edit(id) { it.copy(state = State.PAUSED, speed = 0, extracting = false) }
             }
             save()
         }
@@ -594,7 +654,7 @@ object Downloads {
                             val len = r.body?.contentLength() ?: -1
                             val total = if (len > 0) have + len else -1
                             val ext = extFrom(t.hint, r.request.url.toString(), r.header("Content-Disposition"), type)
-                            t = t.copy(total = total, fileName = "${t.base}.$ext")
+                            t = t.copy(total = total, fileName = if (t.archive) null else "${t.base}.$ext")
                             val fileName = t.fileName
                             edit(t.id) { it.copy(total = total, done = have, fileName = fileName) }
                             // MEGA는 받으면서 푼다(이어받기면 그 위치의 카운터부터).
@@ -644,11 +704,17 @@ object Downloads {
         if (e is NotVideo) {
             _tasks.value.firstOrNull { it.id == id }?.let { dropPart(it) }
             edit(id) { it.copy(state = State.FAILED, error = ERR_NOT_VIDEO, part = null, done = 0) }
+        } else if (e.message in ARCHIVE_ERRORS) {
+            // 풀 수 없는 압축은 받아 둔 파일이 쓸모없다 — 지운다(다시 하면 처음부터 받는다).
+            _tasks.value.firstOrNull { it.id == id }?.let { dropPart(it) }
+            edit(id) { it.copy(state = State.FAILED, error = e.message, part = null, done = 0, speed = 0, extracting = false) }
         } else {
-            edit(id) { it.copy(state = State.FAILED, error = errorCode(e), speed = 0) }
+            edit(id) { it.copy(state = State.FAILED, error = errorCode(e), speed = 0, extracting = false) }
         }
         save()
     }
+
+    private val ARCHIVE_ERRORS = setOf(Archives.ERR_FORMAT, Archives.ERR_PASSWORD, Archives.ERR_EMPTY, Archives.ERR_MEMORY)
 
     const val ERR_NOT_VIDEO = "not_video"
     const val ERR_FOLDER = "folder"

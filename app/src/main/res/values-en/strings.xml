@@ -606,4 +606,13 @@
     <string name="settings_orientation">Screen orientation</string>
     <string name="settings_orientation_portrait">Portrait (locked)</string>
     <string name="settings_orientation_landscape">Landscape (locked)</string>
+    <string name="online_archive_note">Archive · extracted after download</string>
+    <string name="dl_state_extracting">Extracting</string>
+    <string name="dl_err_archive_format">This archive type can\'t be extracted (zip and 7z only)</string>
+    <string name="dl_err_archive_password">Password-protected archive, can\'t extract</string>
+    <string name="dl_err_archive_empty">No video or script in the archive</string>
+    <string name="dl_err_archive_memory">This archive needs more memory to extract than this device allows</string>
+    <string name="settings_lab_bypass">Bypass connection blocking</string>
+    <string name="settings_lab_bypass_desc">Tries to get around sites blocked by your network, inside the app only. Skipped while a VPN is on. When off, blocked sites need a VPN</string>
+    <string name="online_block_tip">If sites are blocked, using a VPN is recommended</string>
 </resources>

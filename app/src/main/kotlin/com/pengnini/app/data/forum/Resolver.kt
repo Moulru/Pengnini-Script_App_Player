@@ -25,6 +25,8 @@ import kotlin.math.abs
  * - MEGA: 파일·폴더 — 링크의 키로 이름을 풀고, 받을 때 복호화
  * - KVS 계열 영상 사이트(rule34video 등): 페이지의 다운로드 링크·플레이어 설정에서 해상도별 주소
  * - 구글 드라이브·드롭박스: 직접 받기 주소로
+ * - danbooru: 공개 API의 원본 파일 / iwara: 공개 API의 해상도별 주소 / mediafire: 받기 버튼 주소
+ * - spankbang: 페이지의 해상도별 주소 / gofile·hanime 등 자동 받기를 막아 둔 곳: 웹 화면에서 받기
  * - 그 밖의 페이지: 다운로드 링크, video 태그, og:video, 스크립트 안의 영상 주소 순으로 찾는다
  *
  * 못 찾으면 [Result.Browser] — 그때만 웹 화면에서 찾는다.
@@ -96,9 +98,88 @@ object Resolver {
             host == "drive.google.com" || host == "docs.google.com" || host == "drive.usercontent.google.com" -> drive(u, url)
             host == "dropbox.com" || host.endsWith(".dropbox.com") ->
                 probe(u.newBuilder().removeAllQueryParameters("dl").addQueryParameter("dl", "1").build().toString(), url) { _, _ -> emptyList() }
+            host == "danbooru.donmai.us" || host == "safebooru.donmai.us" -> danbooru(u, url)
+            host == "iwara.tv" || host.endsWith(".iwara.tv") -> iwara(u, url)
+            host == "mediafire.com" -> probe(url, url) { html, finalUrl -> mediafire(html, finalUrl, url) }
+            host == "spankbang.com" || host.endsWith(".spankbang.com") -> probe(url, url) { html, finalUrl -> spankbang(html, finalUrl, url) }
+            // 사람이 웹 화면에서 받도록 막아 둔 곳(받기 토큰을 페이지 스크립트가 만든다): 웹 화면의 받기 버튼으로.
+            host in WEB_ONLY || WEB_ONLY.any { host.endsWith(".$it") } -> emptyList()
             VideoLinks.isStream(url) -> emptyList()
             else -> page(url)
         }
+    }
+
+    private val WEB_ONLY = setOf("gofile.io", "hanime.tv", "workupload.com", "krakenfiles.com")
+
+    // ---- danbooru ----
+
+    private fun danbooru(u: HttpUrl, source: String): List<Media> {
+        val s = u.pathSegments.filter { it.isNotEmpty() }
+        val id = s.getOrNull(1)?.takeIf { s.firstOrNull() == "posts" && it.all(Char::isDigit) } ?: return page(source)
+        val p = getJson("https://${u.host}/posts/$id.json")
+        val file = p.str("file_url") ?: return emptyList()
+        val ext = p.str("file_ext").orEmpty().ifEmpty { PostParser.extOf(PostParser.fileName(file)) }
+        return listOf(media(file, "danbooru_$id.$ext", null, p.long("file_size") ?: -1, "danbooru:$id", source, referer = source))
+            .filter { it.kind == Kind.VIDEO }
+    }
+
+    // ---- iwara ----
+
+    /** 받기 주소 목록을 줄 때 확인용으로 붙이는 값(사이트가 바꾸면 다음 값도 시도). */
+    private val IWARA_SALT = listOf("mSvL05GfEmeEmsEYfGCnVpEjYgTJraJN", "5nFp9kmbNnHdAFhaqMvt")
+
+    private fun iwara(u: HttpUrl, source: String): List<Media> {
+        val s = u.pathSegments.filter { it.isNotEmpty() }
+        val id = s.getOrNull(1)?.takeIf { s.firstOrNull() == "video" } ?: return emptyList()
+        val v = getJson("https://api.iwara.tv/video/$id")
+        val title = v.str("title").orEmpty()
+        val fileUrl = v.str("fileUrl")?.toHttpUrlOrNull() ?: return emptyList()
+        val fileId = fileUrl.pathSegments.lastOrNull().orEmpty()
+        val expires = fileUrl.queryParameter("expires").orEmpty()
+        for (salt in IWARA_SALT) {
+            val sig = java.security.MessageDigest.getInstance("SHA-1").digest("${fileId}_${expires}_$salt".toByteArray())
+                .joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+            val req = Request.Builder().url(fileUrl).header("X-Version", sig).header("Accept", "application/json").build()
+            val arr = client.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) null else json.parseToJsonElement(r.body?.string().orEmpty()) as? JsonArray
+            } ?: continue
+            return arr.mapNotNull { it as? JsonObject }.mapNotNull { o ->
+                val label = o.str("name").orEmpty()
+                val dl = (o["src"] as? JsonObject)?.str("download") ?: return@mapNotNull null
+                val href = if (dl.startsWith("//")) "https:$dl" else dl
+                val q = label.toIntOrNull() ?: if (label.equals("Source", true)) 1080 else 0
+                media(href, Downloads.safeName(title.ifEmpty { id }) + (if (label.isNotEmpty()) " $label" else "") + ".mp4", null, -1, "iwara:$id", source, referer = source, quality = q)
+            }.sortedByDescending { it.quality }
+        }
+        return emptyList()
+    }
+
+    // ---- mediafire ----
+
+    private val MF_LINK = Regex("""https?://download\d*\.mediafire\.com/[^"'\s<>]+""")
+    private val MF_SCRAMBLED = Regex("""data-scrambled-url\s*=\s*["']([A-Za-z0-9+/=]+)["']""")
+
+    private fun mediafire(html: String, pageUrl: String, source: String): List<Media> {
+        val href = MF_LINK.find(html)?.value
+            ?: MF_SCRAMBLED.find(html)?.groupValues?.get(1)?.let { runCatching { String(android.util.Base64.decode(it, android.util.Base64.DEFAULT)) }.getOrNull() }
+                ?.takeIf { it.startsWith("http") }
+            ?: return emptyList()
+        val name = decode(PostParser.fileName(href))
+        return listOf(media(href, name, null, -1, "mf:$pageUrl", source, referer = pageUrl))
+    }
+
+    // ---- spankbang ----
+
+    private val SB_STREAM = Regex("""['"](\d{3,4}p|4k)['"]\s*:\s*\[\s*['"](https?:[^'"]+\.mp4[^'"]*)['"]""")
+
+    private fun spankbang(html: String, pageUrl: String, source: String): List<Media> {
+        val title = OG_TITLE.find(html)?.groupValues?.get(1)?.let { Forum.unescape(it).trim() }.orEmpty()
+        val list = SB_STREAM.findAll(html).map { m ->
+            val q = quality(m.groupValues[1])
+            val href = m.groupValues[2].replace("\\/", "/")
+            media(href, Downloads.safeName(title.ifEmpty { "video" }) + " ${q}p.mp4", null, -1, "sb:$pageUrl", source, referer = pageUrl, quality = q)
+        }.distinctBy { it.quality }.toList()
+        return list.ifEmpty { parseHtml(html, pageUrl, source) }.sortedByDescending { it.quality }
     }
 
     // ---- pixeldrain ----
@@ -420,7 +501,7 @@ object Resolver {
 
     /** [old]와 같은 영상(같은 해상도·이름)을 원래 링크에서 다시 찾는다. */
     fun refind(source: String, old: Media?, quality: Int, name: String?): Media? {
-        val list = runCatching { resolveBlocking(source) }.getOrNull().orEmpty().filter { it.kind == Kind.VIDEO }
+        val list = runCatching { resolveBlocking(source) }.getOrNull().orEmpty().filter { it.kind == Kind.VIDEO || it.kind == Kind.ARCHIVE }
         if (list.isEmpty()) return null
         return list.firstOrNull { name != null && it.name == name }
             ?: list.firstOrNull { quality > 0 && it.quality == quality }

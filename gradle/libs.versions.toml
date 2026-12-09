@@ -21,6 +21,9 @@ appcompat = "1.7.0"
 smbj = "0.14.0"
 
 [libraries]
+androidx-webkit = { group = "androidx.webkit", name = "webkit", version = "1.12.1" }
+commons-compress = { group = "org.apache.commons", name = "commons-compress", version = "1.27.1" }
+xz = { group = "org.tukaani", name = "xz", version = "1.10" }
 junit = { group = "junit", name = "junit", version = "4.13.2" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "core-ktx" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }

@@ -175,7 +175,10 @@ object VideoLinks {
         "twitter.com", "x.com", "reddit.com", "imgur.com", "gumroad.com", "wikipedia.org", "google.com", "t.me",
     )
 
-    fun unlikely(url: String) = PostParser.hostOf(url).let { h -> NOT_VIDEO.any { h == it || h.endsWith(".$it") } }
+    // 구글 드라이브·문서는 google.com 아래지만 파일을 올리는 곳이라 빼지 않는다.
+    fun unlikely(url: String) = PostParser.hostOf(url).let { h ->
+        h != "drive.google.com" && h != "docs.google.com" && NOT_VIDEO.any { h == it || h.endsWith(".$it") }
+    }
 
     fun paid(url: String) = PostParser.hostOf(url).let { h -> PAID.any { h == it || h.endsWith(".$it") || h.contains(it) } }
 

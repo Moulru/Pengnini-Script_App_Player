@@ -82,6 +82,7 @@ class PrefsStore(context: Context) {
 
     // 2.2 — 실험실: 온라인 영상(게시판에서 스크립트·영상 받기)
     val labForum: Flow<Boolean> = pref { it[KEY_LAB_FORUM] ?: false }
+    val labBypass: Flow<Boolean> = pref { it[KEY_LAB_BYPASS] ?: false }
     /** 받을 폴더(SAF 트리 URI). 비어 있으면 처음 받을 때 묻는다. */
     val forumFolder: Flow<String> = pref { it[KEY_FORUM_FOLDER] ?: "" }
     val forumSort: Flow<String> = pref { it[KEY_FORUM_SORT] ?: "latest" }
@@ -159,6 +160,7 @@ class PrefsStore(context: Context) {
     suspend fun setPipAuto(v: Boolean) { ds.edit { it[KEY_PIP_AUTO] = v } }
     suspend fun setOrientation(v: String) { ds.edit { it[KEY_ORIENTATION] = v } }
     suspend fun setLabForum(v: Boolean) { ds.edit { it[KEY_LAB_FORUM] = v } }
+    suspend fun setLabBypass(v: Boolean) { ds.edit { it[KEY_LAB_BYPASS] = v } }
     suspend fun setForumFolder(v: String) { ds.edit { it[KEY_FORUM_FOLDER] = v } }
     suspend fun setForumSort(v: String) { ds.edit { it[KEY_FORUM_SORT] = v } }
     suspend fun setForumTags(include: List<String>, exclude: List<String>) {
@@ -224,6 +226,7 @@ class PrefsStore(context: Context) {
         val KEY_PIP_AUTO = booleanPreferencesKey("pip_auto")
         val KEY_ORIENTATION = stringPreferencesKey("orientation")
         val KEY_LAB_FORUM = booleanPreferencesKey("lab_forum")
+        val KEY_LAB_BYPASS = booleanPreferencesKey("lab_bypass")
         val KEY_FORUM_FOLDER = stringPreferencesKey("forum_folder")
         val KEY_FORUM_SORT = stringPreferencesKey("forum_sort")
         val KEY_FORUM_INCLUDE = stringPreferencesKey("forum_include")

@@ -58,9 +58,14 @@ object Pairing {
                     st.media.forEach { m ->
                         when (m.kind) {
                             Resolver.Kind.SCRIPT -> found += Forum.FileLink(m.name, m.url, m.mega, m.size)
-                            Resolver.Kind.ARCHIVE -> if (m.size in 1..MAX_ARCHIVE) foundArchives += Forum.FileLink(m.name, m.url, m.mega, m.size)
+                            Resolver.Kind.ARCHIVE -> if (scriptPack(m)) foundArchives += Forum.FileLink(m.name, m.url, m.mega, m.size)
                             else -> Unit
                         }
+                    }
+                    // 큰 압축(zip·7z)은 영상이 들어 있다고 보고 영상 칸에 — 받은 뒤 풀어서 넣는다.
+                    st.media.filter { it.kind == Resolver.Kind.ARCHIVE && !scriptPack(it) && PostParser.extOf(it.name) != "rar" }.forEach { m ->
+                        val g = "${m.group}|${m.url}"
+                        groups += Group(g, m.name.substringBeforeLast('.').ifEmpty { link.label }, listOf(Option(g, link, m, Status.READY)))
                     }
                     st.media.filter { it.kind == Resolver.Kind.VIDEO }.groupBy { it.group }.forEach { (g, ms) ->
                         val sorted = ms.sortedByDescending { it.quality }
@@ -136,6 +141,9 @@ object Pairing {
             )
         }
     }
+
+    /** 작은 zip은 스크립트 묶음으로 본다(스크립트 칸에서 받기). */
+    fun scriptPack(m: Resolver.Media): Boolean = PostParser.extOf(m.name) == "zip" && m.size in 1..MAX_ARCHIVE
 
     private fun flatten(groups: List<Group>): List<Option> =
         groups.flatMap { it.options }.withIndex()
